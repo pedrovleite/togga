@@ -1,0 +1,39 @@
+from pydantic_settings import BaseSettings
+
+
+class Settings(BaseSettings):
+    # Database
+    database_url: str = "postgresql://togga:togga@localhost:5432/togga"
+
+    # Meilisearch
+    meilisearch_url: str = "http://localhost:7700"
+    meilisearch_key: str = ""
+
+    # Redis
+    redis_url: str = "redis://localhost:6379"
+
+    # Stripe
+    stripe_secret_key: str = ""
+    stripe_webhook_secret: str = ""
+    stripe_price_mensal: str = ""
+    stripe_price_anual: str = ""
+
+    # Email (Resend)
+    resend_api_key: str = ""
+    email_from: str = "Togga <noreply@togga.pt>"
+
+    # Sessions
+    session_expiry_days: int = 30
+
+    # App
+    api_port: int = 8000
+    frontend_url: str = "http://localhost:3000"
+    environment: str = "development"
+
+    model_config = {
+        "env_file": ".env",
+        "env_file_encoding": "utf-8",
+    }
+
+
+settings = Settings()
