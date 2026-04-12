@@ -1,0 +1,18 @@
+rules:
+  - id: STUCK-001
+    name: "Repeated Error"
+    trigger: "Same error encountered 3+ times on a story"
+    action: "Try alternative approach"
+    severity: HIGH
+
+  - id: STUCK-002
+    name: "Error Threshold"
+    trigger: "5+ total errors on a single story"
+    action: "Escalate to Scrum Master as impediment"
+    severity: CRITICAL
+
+  - id: STUCK-003
+    name: "Loop Detected"
+    trigger: "Story moves back to In Progress after review more than once"
+    action: "Stop and clarify — likely unclear acceptance criteria or missing DoD"
+    severity: HIGH

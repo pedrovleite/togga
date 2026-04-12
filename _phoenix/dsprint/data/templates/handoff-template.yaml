@@ -1,0 +1,24 @@
+handoff:
+  from_agent: ""
+  to_agent: ""
+  timestamp: ""
+  sprint_day: 1
+
+  context:
+    current_phase: ""
+    sprint_question: ""
+    target_area: ""
+
+  summary: ""
+
+  decisions:
+    - decision: ""
+      rationale: ""
+
+  artifacts:
+    - path: ""
+      description: ""
+
+  open_questions: []
+
+  blockers: []

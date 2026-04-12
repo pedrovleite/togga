@@ -1,0 +1,15 @@
+handoff:
+  from_agent: ""
+  to_agent: ""
+  timestamp: ""
+  card_context:
+    card_id: ""
+    card_title: ""
+    column: ""
+    class_of_service: "standard"
+    current_task: ""
+    branch: ""
+  decisions: []
+  files_modified: []
+  blockers: []
+  next_action: ""

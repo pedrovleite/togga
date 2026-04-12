@@ -1,0 +1,19 @@
+command,phase,description
+phoenix-spiral-agent-project-planner,objectives,Activate the Project Planner — owns objectives and constraints
+phoenix-spiral-define-objectives,objectives,Define objectives for the current spiral iteration
+phoenix-spiral-identify-alternatives,objectives,Identify alternative approaches and solutions
+phoenix-spiral-define-constraints,objectives,Define constraints — budget and schedule and technical and regulatory
+phoenix-spiral-agent-risk-analyst,risk-analysis,Activate the Risk Analyst — identifies and scores risks
+phoenix-spiral-agent-architect,risk-analysis,Activate the Architect — designs solutions and prototypes
+phoenix-spiral-risk-identification,risk-analysis,Identify and catalogue risks for the current spiral
+phoenix-spiral-risk-analysis,risk-analysis,Analyze risks with probability and impact scoring
+phoenix-spiral-build-prototype,risk-analysis,Build a prototype to resolve the highest-priority risk
+phoenix-spiral-agent-developer,develop-test,Activate the Developer — implements the solution
+phoenix-spiral-agent-qa,develop-test,Activate the QA Engineer — validates the increment
+phoenix-spiral-detailed-design,develop-test,Create or refine the detailed design for the current spiral
+phoenix-spiral-implement,develop-test,Implement the solution for the current spiral
+phoenix-spiral-verify-validate,develop-test,Verify and validate the increment against requirements
+phoenix-spiral-review-cycle,plan-next,Review the completed spiral — what was achieved and learned
+phoenix-spiral-stakeholder-review,plan-next,Conduct a stakeholder review and gather feedback
+phoenix-spiral-plan-next-iteration,plan-next,Plan the next spiral iteration based on current results
+phoenix-spiral-graduation-criteria,plan-next,Define or evaluate graduation criteria to exit the spiral

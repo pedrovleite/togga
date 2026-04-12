@@ -1,0 +1,42 @@
+criteria:
+  - id: SURF-001
+    name: "WIP Limit Breach"
+    trigger: "A column is at or above its WIP limit and new work is requested"
+    action: "BLOCK pull and surface to user — must resolve bottleneck first"
+    severity: BLOCK
+
+  - id: SURF-002
+    name: "Blocked Card"
+    trigger: "A card has been blocked for more than 1 cycle time average"
+    action: "Escalate to user with root cause analysis"
+    severity: HIGH
+
+  - id: SURF-003
+    name: "Lead Time Spike"
+    trigger: "A card's lead time exceeds 2x the rolling average"
+    action: "Flag card and suggest investigation"
+    severity: HIGH
+
+  - id: SURF-004
+    name: "Expedite Request"
+    trigger: "User requests expedite class of service"
+    action: "Surface impact analysis — expedite bypasses WIP but displaces other work"
+    severity: MEDIUM
+
+  - id: SURF-005
+    name: "Scope Change"
+    trigger: "Card scope changes significantly after entering In Progress"
+    action: "Surface to user — recommend splitting into new card"
+    severity: MEDIUM
+
+  - id: SURF-006
+    name: "Starvation"
+    trigger: "A column has been empty for more than 1 cycle time average"
+    action: "Surface upstream bottleneck to user"
+    severity: MEDIUM
+
+  - id: SURF-007
+    name: "External Dependency"
+    trigger: "Card blocked by external dependency with no resolution path"
+    action: "Surface to user with alternatives"
+    severity: HIGH

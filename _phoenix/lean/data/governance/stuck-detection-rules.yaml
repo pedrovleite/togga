@@ -1,0 +1,15 @@
+rules:
+  - id: STUCK-001
+    name: "Endless Build"
+    condition: "Build phase exceeds 2× the configured cycle length without producing an MVP"
+    action: "Escalate — force MVP scope review with Product Visionary"
+
+  - id: STUCK-002
+    name: "Analysis Paralysis"
+    condition: "Measure phase has data but no analysis artifact for > 1 cycle length"
+    action: "Escalate — Growth Hacker must produce analysis within 48 hours"
+
+  - id: STUCK-003
+    name: "Pivot Avoidance"
+    condition: "3+ experiments fail to validate hypothesis but no pivot decision is made"
+    action: "Escalate — force pivot-or-persevere workshop with Pivot Strategist"

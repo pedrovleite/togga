@@ -1,0 +1,15 @@
+rules:
+  - id: STUCK-001
+    name: "Uphill Too Long"
+    condition: "A scope remains on the uphill side of the hill chart past week 4 of a 6-week cycle"
+    action: "Escalate — Builder must decide to cut scope, simplify, or flag to the Shaper for re-shaping"
+
+  - id: STUCK-002
+    name: "No Scopes Mapped"
+    condition: "Build cycle is past week 1 and no scopes have been mapped"
+    action: "Escalate — Builder and Designer must map scopes immediately"
+
+  - id: STUCK-003
+    name: "Rabbit Hole Found"
+    condition: "A scope has grown significantly beyond what was shaped — possible rabbit hole"
+    action: "Escalate — compare with the pitch's rabbit holes section; cut scope or redesign"

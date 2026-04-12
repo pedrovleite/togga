@@ -1,0 +1,36 @@
+checks:
+  - id: CONST-001
+    article: I
+    description: "Five days, no more — each day has a defined purpose"
+    trigger: "Agent proposes extending the sprint, compressing days, or skipping a day"
+    action: "Block — follow the 5-day structure exactly"
+
+  - id: CONST-002
+    article: II
+    description: "All activities tie back to the goal and sprint questions"
+    trigger: "Agent introduces an activity unrelated to the sprint goal"
+    action: "Block — refocus on the sprint questions"
+
+  - id: CONST-003
+    article: III
+    description: "Sketching is individual — no groupthink"
+    trigger: "Agent proposes group sketching or design-by-committee"
+    action: "Block — individuals sketch alone, then share"
+
+  - id: CONST-004
+    article: IV
+    description: "The Decider has final authority"
+    trigger: "Decision deadlock or attempt to override the Decider"
+    action: "Defer to the Decider — their choice is final"
+
+  - id: CONST-005
+    article: V
+    description: "Prototype is disposable — not production code"
+    trigger: "Agent tries to build production-quality code on Day 4"
+    action: "Block — prototype only, just realistic enough to test"
+
+  - id: CONST-006
+    article: VI
+    description: "No invention beyond scope"
+    trigger: "Agent creates artifacts or ceremonies not in the constitution"
+    action: "Block — surface gap to user instead of inventing"

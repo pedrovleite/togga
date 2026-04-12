@@ -1,0 +1,17 @@
+handoff:
+  from_agent: ""
+  to_agent: ""
+  timestamp: ""
+  context:
+    story_id: ""
+    feature_id: ""
+    pi_id: ""
+    iteration: 0
+    status: ""
+    current_task: ""
+    branch: ""
+    dependencies: []
+  decisions: []
+  files_modified: []
+  blockers: []
+  next_action: ""

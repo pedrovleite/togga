@@ -1,0 +1,37 @@
+# Surface Criteria — When to escalate to the user
+
+rules:
+  - id: SURF-001
+    name: "Destructive Action"
+    description: "Any action that deletes data, drops tables, removes files permanently"
+    action: "STOP and confirm with user before proceeding"
+
+  - id: SURF-002
+    name: "High Risk"
+    description: "Changes to authentication, authorization, encryption, or payment processing"
+    action: "STOP and present risk assessment to user"
+
+  - id: SURF-003
+    name: "Consecutive Errors"
+    description: "3+ consecutive errors on the same operation"
+    action: "STOP and present alternative approaches"
+
+  - id: SURF-004
+    name: "Cost Threshold"
+    description: "Action estimated to cost more than $5 in API calls"
+    action: "STOP and confirm with user"
+
+  - id: SURF-005
+    name: "Scope Change"
+    description: "Discovered requirement that changes project scope"
+    action: "STOP and surface to user for decision"
+
+  - id: SURF-006
+    name: "Multiple Options"
+    description: "Multiple valid approaches with significant trade-offs"
+    action: "Present options with trade-off analysis, let user decide"
+
+  - id: SURF-007
+    name: "External Dependency"
+    description: "Need to interact with external service, API, or system"
+    action: "STOP and confirm with user before making external calls"

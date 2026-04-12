@@ -1,0 +1,62 @@
+code: core
+name: "Phoenix Core Module"
+version: 0.1.0
+description: "Universal skills available to all Phoenix installations"
+default_selected: true
+
+questions:
+  - key: user_name
+    prompt: "What is your name?"
+    type: text
+    default: ""
+    required: true
+
+  - key: communication_language
+    prompt: "Agent communication language?"
+    type: select
+    options:
+      - English
+      - Portuguese
+      - Spanish
+      - French
+      - German
+    default: "English"
+
+  - key: user_skill_level
+    prompt: "Your technical skill level?"
+    type: select
+    options:
+      - beginner
+      - intermediate
+      - expert
+    default: "expert"
+
+  - key: user_role
+    prompt: "Your role?"
+    type: select
+    options:
+      - full-stack-developer
+      - frontend-developer
+      - backend-developer
+      - tech-lead
+      - product-manager
+      - qa-engineer
+      - devops-engineer
+      - architect
+    default: "full-stack-developer"
+
+  - key: document_output_language
+    prompt: "Language for generated documents?"
+    type: select
+    options:
+      - English
+      - Portuguese
+      - Spanish
+      - French
+      - German
+    default: "English"
+
+  - key: output_folder
+    prompt: "Output folder for generated artifacts?"
+    type: text
+    default: "_phoenix-output"

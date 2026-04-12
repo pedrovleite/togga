@@ -1,0 +1,35 @@
+criteria:
+  - id: SURF-001
+    name: "No hypothesis defined"
+    description: "Work has started without a written, testable hypothesis"
+    severity: critical
+
+  - id: SURF-002
+    name: "Vanity metrics in use"
+    description: "Dashboard or report relies on vanity metrics instead of actionable ones"
+    severity: high
+
+  - id: SURF-003
+    name: "MVP scope creep"
+    description: "MVP is growing beyond the minimum needed to test the riskiest assumption"
+    severity: high
+
+  - id: SURF-004
+    name: "No experiment data"
+    description: "A pivot or persevere decision is being made without experiment results"
+    severity: critical
+
+  - id: SURF-005
+    name: "Cycle stuck in Build"
+    description: "Team is building without progressing to Measure and Learn"
+    severity: high
+
+  - id: SURF-006
+    name: "Silent pivot"
+    description: "Strategy has changed without a documented pivot decision"
+    severity: critical
+
+  - id: SURF-007
+    name: "Assumption not ranked"
+    description: "Multiple assumptions exist but none has been prioritized by risk"
+    severity: medium

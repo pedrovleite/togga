@@ -1,0 +1,24 @@
+handoff:
+  from_agent: ""
+  to_agent: ""
+  timestamp: ""
+  spiral_number: 1
+
+  context:
+    current_phase: ""
+    top_risks: []
+    risk_score_trend: ""
+
+  summary: ""
+
+  decisions:
+    - decision: ""
+      rationale: ""
+
+  artifacts:
+    - path: ""
+      description: ""
+
+  open_questions: []
+
+  blockers: []

@@ -1,0 +1,60 @@
+installation:
+  version: 0.1.0
+  installDate: 2026-04-12T22:42:11.507Z
+  lastUpdated: 2026-04-12T22:42:11.507Z
+modules:
+  - name: core
+    version: 0.1.0
+    installDate: 2026-04-12T22:42:11.506Z
+    lastUpdated: 2026-04-12T22:42:11.506Z
+    source: built-in
+  - name: bmm
+    version: 0.1.0
+    installDate: 2026-04-12T22:42:11.507Z
+    lastUpdated: 2026-04-12T22:42:11.507Z
+    source: built-in
+  - name: kanban
+    version: null
+    installDate: 2026-04-12T22:42:11.507Z
+    lastUpdated: 2026-04-12T22:42:11.507Z
+    source: unknown
+  - name: scrum
+    version: null
+    installDate: 2026-04-12T22:42:11.507Z
+    lastUpdated: 2026-04-12T22:42:11.507Z
+    source: unknown
+  - name: xp
+    version: null
+    installDate: 2026-04-12T22:42:11.507Z
+    lastUpdated: 2026-04-12T22:42:11.507Z
+    source: unknown
+  - name: safe
+    version: null
+    installDate: 2026-04-12T22:42:11.507Z
+    lastUpdated: 2026-04-12T22:42:11.507Z
+    source: unknown
+  - name: lean
+    version: null
+    installDate: 2026-04-12T22:42:11.507Z
+    lastUpdated: 2026-04-12T22:42:11.507Z
+    source: unknown
+  - name: spiral
+    version: null
+    installDate: 2026-04-12T22:42:11.507Z
+    lastUpdated: 2026-04-12T22:42:11.507Z
+    source: unknown
+  - name: shapeup
+    version: null
+    installDate: 2026-04-12T22:42:11.507Z
+    lastUpdated: 2026-04-12T22:42:11.507Z
+    source: unknown
+  - name: dsprint
+    version: null
+    installDate: 2026-04-12T22:42:11.507Z
+    lastUpdated: 2026-04-12T22:42:11.507Z
+    source: unknown
+ides:
+  - github-copilot
+  - claude-code
+  - codex
+  - cursor

@@ -1,0 +1,15 @@
+rules:
+  - id: STUCK-001
+    name: "Risk Analysis Loop"
+    condition: "Risk analysis phase exceeds 2× the planned duration without producing a prototype"
+    action: "Escalate — Architect must deliver a minimal prototype within 48 hours"
+
+  - id: STUCK-002
+    name: "Perpetual Prototyping"
+    condition: "3+ prototypes built for the same risk without resolving it"
+    action: "Escalate — Risk Analyst must re-evaluate whether the risk is mitigable or requires a plan change"
+
+  - id: STUCK-003
+    name: "Spiral Drift"
+    condition: "Same graduation criteria unmet for 2+ consecutive spirals without plan adjustment"
+    action: "Escalate — Project Planner must re-scope objectives or revise graduation criteria"

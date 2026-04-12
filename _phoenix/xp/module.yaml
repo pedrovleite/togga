@@ -1,0 +1,63 @@
+code: xp
+name: "Phoenix XP"
+version: 0.1.0
+description: "Extreme Programming — engineering excellence through TDD, pair programming, continuous integration, and small frequent releases. Best for teams that prioritize code quality, technical discipline, and rapid feedback loops."
+default_selected: false
+
+questions:
+  - key: project_name
+    prompt: "Project name?"
+    type: text
+    default: ""
+    required: true
+
+  - key: iteration_length
+    prompt: "Iteration length (weeks)?"
+    type: select
+    options:
+      - "1"
+      - "2"
+    default: "1"
+
+  - key: pair_programming
+    prompt: "Enable pair programming guidance?"
+    type: select
+    options:
+      - "yes"
+      - "no"
+    default: "yes"
+
+  - key: planning_artifacts
+    prompt: "Path for planning artifacts?"
+    type: text
+    default: "_phoenix-output/planning-artifacts"
+
+  - key: implementation_artifacts
+    prompt: "Path for implementation artifacts?"
+    type: text
+    default: "_phoenix-output/implementation-artifacts"
+
+  - key: project_knowledge
+    prompt: "Path to existing project documentation?"
+    type: text
+    default: "docs"
+
+  - key: enabled_mcps
+    prompt: "Select MCP integrations to enable:"
+    type: multiselect
+    options:
+      - playwright
+      - context7
+      - figma
+      - exa
+    default: []
+
+directories:
+  - _phoenix/agents/customer/memory
+  - _phoenix/agents/developer/memory
+  - _phoenix/agents/tester/memory
+  - _phoenix/agents/coach/memory
+  - _phoenix/agents/devops/memory
+  - _phoenix/handoffs
+  - _phoenix-output/planning-artifacts
+  - _phoenix-output/implementation-artifacts

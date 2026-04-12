@@ -1,0 +1,52 @@
+code: bmm
+name: "Phoenix AI Squad"
+version: 0.1.0
+description: "AI-driven agile development module with 11 specialized agents across 4 phases"
+default_selected: true
+
+questions:
+  - key: project_name
+    prompt: "Project name?"
+    type: text
+    default: ""
+    required: true
+
+  - key: planning_artifacts
+    prompt: "Path for planning artifacts (relative to project root)?"
+    type: text
+    default: "_phoenix-output/planning-artifacts"
+
+  - key: implementation_artifacts
+    prompt: "Path for implementation artifacts?"
+    type: text
+    default: "_phoenix-output/implementation-artifacts"
+
+  - key: project_knowledge
+    prompt: "Path to existing project documentation (if any)?"
+    type: text
+    default: "docs"
+
+  - key: enabled_mcps
+    prompt: "Select MCP integrations to enable:"
+    type: multiselect
+    options:
+      - playwright
+      - context7
+      - figma
+      - exa
+    default: []
+
+directories:
+  - _phoenix/agents/analyst/memory
+  - _phoenix/agents/architect/memory
+  - _phoenix/agents/dev/memory
+  - _phoenix/agents/devops/memory
+  - _phoenix/agents/pm/memory
+  - _phoenix/agents/qa/memory
+  - _phoenix/agents/quick-flow-solo-dev/memory
+  - _phoenix/agents/sm/memory
+  - _phoenix/agents/tech-writer/memory
+  - _phoenix/agents/ux-designer/memory
+  - _phoenix/handoffs
+  - _phoenix-output/planning-artifacts
+  - _phoenix-output/implementation-artifacts

@@ -1,0 +1,15 @@
+command,phase,description
+phoenix-shapeup-agent-shaper,shape,Activate the Shaper — shapes raw ideas into bounded pitches
+phoenix-shapeup-define-appetite,shape,Define the appetite — the time budget for a piece of work
+phoenix-shapeup-shape-pitch,shape,Shape a raw idea into a pitch with problem and solution sketch
+phoenix-shapeup-write-pitch,shape,Write a formal pitch document ready for the betting table
+phoenix-shapeup-bet-table,shape,Run the betting table — decide which pitches to bet on this cycle
+phoenix-shapeup-agent-builder,build,Activate the Builder — builds with full autonomy
+phoenix-shapeup-agent-designer,build,Activate the Designer — designs in context alongside the builder
+phoenix-shapeup-kickoff,build,Kick off the 6-week cycle — assign teams to bets
+phoenix-shapeup-map-scopes,build,Map scopes — break the shaped work into independent pieces
+phoenix-shapeup-hill-chart,build,Update the hill chart — track progress from unknown to done
+phoenix-shapeup-agent-qa,cooldown,Activate QA — validates quality during cooldown
+phoenix-shapeup-cooldown-tasks,cooldown,Plan and execute cooldown tasks — bugs and tech debt and exploration
+phoenix-shapeup-bug-smash,cooldown,Run a bug smash session — fix reported issues from the cycle
+phoenix-shapeup-cycle-review,cooldown,Review the completed cycle — what shipped and what was learned

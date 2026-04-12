@@ -1,0 +1,5 @@
+# Playwright MCP Configuration
+name: playwright
+description: "Browser automation for E2E testing"
+command: "npx"
+args: ["@playwright/mcp@latest"]

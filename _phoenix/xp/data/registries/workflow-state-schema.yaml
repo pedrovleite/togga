@@ -1,0 +1,16 @@
+# Workflow State Schema — XP
+
+workflow_state:
+  workflow_id: ""
+  workflow_name: ""
+  current_step: 0
+  total_steps: 0
+  status: "not-started" # not-started, in-progress, completed, blocked, failed
+  started_at: ""
+  updated_at: ""
+  agent_id: ""
+  context:
+    story_id: ""
+    iteration: 0
+    tdd_phase: "" # red, green, refactor
+  step_results: []

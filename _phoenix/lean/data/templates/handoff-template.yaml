@@ -1,0 +1,25 @@
+handoff:
+  from_agent: ""
+  to_agent: ""
+  timestamp: ""
+  cycle_number: 1
+
+  context:
+    hypothesis_id: ""
+    experiment_id: ""
+    current_phase: ""
+    pivot_count: 0
+
+  summary: ""
+
+  decisions:
+    - decision: ""
+      rationale: ""
+
+  artifacts:
+    - path: ""
+      description: ""
+
+  open_questions: []
+
+  blockers: []

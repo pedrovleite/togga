@@ -1,0 +1,30 @@
+# Constitution Checks (Machine-Readable)
+
+checks:
+  - id: CONST-001
+    article: 1
+    name: "Agent Authority"
+    severity: BLOCK
+    description: "Agents must not execute operations outside their authority"
+    check: "Only DevOps executes git push/PR/release/tag. Only Architect makes architecture decisions. Only QA gives quality verdicts."
+
+  - id: CONST-002
+    article: 2
+    name: "Quality Gates"
+    severity: BLOCK
+    description: "All quality gates must pass before push"
+    check: "lint=pass AND tests=pass AND build=pass AND code_review=done"
+
+  - id: CONST-003
+    article: 3
+    name: "Story-Driven"
+    severity: BLOCK
+    description: "No code without a story"
+    check: "active_story exists AND story.status in [ready, in-progress]"
+
+  - id: CONST-004
+    article: 4
+    name: "No Invention"
+    severity: BLOCK
+    description: "All specs trace to FR/NFR/CON/research"
+    check: "every spec has traceability reference"

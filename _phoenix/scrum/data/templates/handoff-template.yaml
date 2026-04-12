@@ -1,0 +1,15 @@
+handoff:
+  from_agent: ""
+  to_agent: ""
+  timestamp: ""
+  story_context:
+    story_id: ""
+    story_path: ""
+    story_status: ""
+    sprint_id: ""
+    current_task: ""
+    branch: ""
+  decisions: []
+  files_modified: []
+  blockers: []
+  next_action: ""

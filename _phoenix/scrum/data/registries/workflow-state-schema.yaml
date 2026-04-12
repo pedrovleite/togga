@@ -1,0 +1,16 @@
+# Workflow State Schema — Scrum
+
+workflow_state:
+  workflow_id: ""
+  workflow_name: ""
+  current_step: 0
+  total_steps: 0
+  status: "not-started" # not-started, in-progress, completed, blocked, failed
+  started_at: ""
+  updated_at: ""
+  agent_id: ""
+  context:
+    story_id: ""
+    sprint_id: ""
+    sprint_goal: ""
+  step_results: []

@@ -1,0 +1,17 @@
+command,phase,description
+phoenix-lean-agent-product-visionary,build,Activate the Product Visionary — owns vision and hypotheses
+phoenix-lean-define-hypothesis,build,Write a testable hypothesis with falsifiable prediction
+phoenix-lean-business-model-canvas,build,Create or update a Lean Canvas for the product
+phoenix-lean-identify-riskiest-assumption,build,Identify the riskiest assumption to test first
+phoenix-lean-agent-mvp-builder,build,Activate the MVP Builder — builds just enough to test
+phoenix-lean-build-mvp,build,Design and build a minimum viable product
+phoenix-lean-agent-growth-hacker,measure,Activate the Growth Hacker — experiments and metrics
+phoenix-lean-define-metrics,measure,Define actionable metrics and distinguish from vanity metrics
+phoenix-lean-design-experiment,measure,Design an experiment or A/B test to validate a hypothesis
+phoenix-lean-run-experiment,measure,Execute an experiment and collect raw data
+phoenix-lean-analyze-results,measure,Analyze experiment results and determine statistical significance
+phoenix-lean-agent-pivot-strategist,learn,Activate the Pivot Strategist — pivot or persevere decisions
+phoenix-lean-validated-learning,learn,Document validated learnings from experiment results
+phoenix-lean-pivot-or-persevere,learn,Make the pivot or persevere decision based on evidence
+phoenix-lean-innovation-accounting,learn,Track progress with innovation accounting framework
+phoenix-lean-growth-engine,learn,Identify and optimize the engine of growth

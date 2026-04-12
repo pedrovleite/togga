@@ -1,0 +1,27 @@
+schema:
+  version: "1.0"
+  module: design-sprint
+
+state:
+  current_phase: map | sketch | decide | prototype | test
+  sprint_day: 1
+  status: active | complete
+
+context:
+  sprint_question: ""
+  long_term_goal: ""
+  target_area: ""
+  winning_sketch: ""
+  prototype_type: ""
+
+transitions:
+  map_to_sketch:
+    requires: [goal_set, map_complete, target_picked]
+  sketch_to_decide:
+    requires: [sketches_complete, lightning_demos_done]
+  decide_to_prototype:
+    requires: [vote_complete, storyboard_complete]
+  prototype_to_test:
+    requires: [prototype_built, trial_run_passed]
+  test_to_complete:
+    requires: [user_tests_done, debrief_complete]

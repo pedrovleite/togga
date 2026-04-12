@@ -1,0 +1,31 @@
+checks:
+  - id: CONST-001
+    article: 1
+    name: "Test-First"
+    severity: BLOCK
+    description: "No production code without a failing test"
+  - id: CONST-002
+    article: 2
+    name: "Simple Design"
+    severity: BLOCK
+    description: "Simplest thing that works — no speculative code"
+  - id: CONST-003
+    article: 3
+    name: "Continuous Integration"
+    severity: BLOCK
+    description: "Integrate at least daily, broken builds fixed immediately"
+  - id: CONST-004
+    article: 4
+    name: "Collective Code Ownership"
+    severity: BLOCK
+    description: "Any developer can change any code"
+  - id: CONST-005
+    article: 5
+    name: "Sustainable Pace"
+    severity: BLOCK
+    description: "No overtime — reduce scope, never increase hours"
+  - id: CONST-006
+    article: 6
+    name: "No Invention"
+    severity: BLOCK
+    description: "All work traces to a customer story"

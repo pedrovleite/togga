@@ -1,0 +1,7 @@
+# Figma MCP Configuration
+name: figma
+description: "Figma design file access"
+command: "npx"
+args: ["-y", "figma-developer-mcp@latest"]
+env:
+  FIGMA_API_KEY: "{figma_api_key}"

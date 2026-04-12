@@ -1,0 +1,19 @@
+# Handoff Template (~400 tokens max)
+
+handoff:
+  from_agent: "{current_agent_id}"
+  to_agent: "{new_agent_id}"
+  timestamp: "{ISO-8601}"
+  story_context:
+    story_id: "{story_id}"
+    story_path: "{story_path}"
+    story_status: "{story_status}"
+    current_task: "{current_task}"
+    branch: "{branch_name}"
+  decisions:
+    - "{decision_1}"
+  files_modified:
+    - "{file_1}"
+  blockers:
+    - "{blocker_1}"
+  next_action: "{what incoming agent should do}"

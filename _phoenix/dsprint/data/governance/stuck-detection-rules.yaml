@@ -1,0 +1,15 @@
+rules:
+  - id: STUCK-001
+    name: "Map Paralysis"
+    condition: "Day 1 ends without a picked target — team can't agree on focus area"
+    action: "Escalate — Decider picks the target; their authority overrides consensus"
+
+  - id: STUCK-002
+    name: "Sketch Block"
+    condition: "Day 2 ends with fewer than 3 solution sketches from the team"
+    action: "Escalate — Facilitator runs an extra Crazy Eights round to generate ideas"
+
+  - id: STUCK-003
+    name: "Prototype Scope Creep"
+    condition: "Day 4 prototype is expanding beyond what can be tested in Day 5"
+    action: "Escalate — Facilitator cuts prototype to the storyboard's core path only"

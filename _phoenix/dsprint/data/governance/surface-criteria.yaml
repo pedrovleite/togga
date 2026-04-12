@@ -1,0 +1,35 @@
+criteria:
+  - id: SURF-001
+    name: "No sprint goal defined"
+    description: "Day 1 is starting without a long-term goal and sprint questions"
+    severity: critical
+
+  - id: SURF-002
+    name: "Group sketching"
+    description: "Team is sketching together instead of individually"
+    severity: high
+
+  - id: SURF-003
+    name: "No Decider identified"
+    description: "Sprint is proceeding without a designated Decider"
+    severity: critical
+
+  - id: SURF-004
+    name: "Prototype over-engineering"
+    description: "Day 4 prototype is being built as production code"
+    severity: high
+
+  - id: SURF-005
+    name: "Fewer than 5 test users"
+    description: "Day 5 testing is planned with fewer than 5 users"
+    severity: medium
+
+  - id: SURF-006
+    name: "Day skipped"
+    description: "A sprint day is being skipped or combined with another"
+    severity: critical
+
+  - id: SURF-007
+    name: "No storyboard before prototyping"
+    description: "Prototype building started without a completed storyboard"
+    severity: high

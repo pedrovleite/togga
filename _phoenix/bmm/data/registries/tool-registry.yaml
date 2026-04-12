@@ -1,0 +1,54 @@
+# Phoenix Tool Registry
+# 3-tier tool system: native → agent-scoped → MCP external
+
+tiers:
+  tier_1_native:
+    description: "Native IDE tools — always available, zero setup"
+    tools:
+      - name: "file_read"
+        cost_tokens: 0
+        description: "Read file contents"
+      - name: "file_write"
+        cost_tokens: 0
+        description: "Write/create files"
+      - name: "file_search"
+        cost_tokens: 0
+        description: "Search files by pattern"
+      - name: "terminal"
+        cost_tokens: 0
+        description: "Execute shell commands"
+      - name: "grep"
+        cost_tokens: 0
+        description: "Search file contents"
+
+  tier_2_agent_scoped:
+    description: "Agent-specific tools — loaded on demand per agent"
+    tools:
+      - name: "git"
+        cost_tokens: 0
+        agents: ["devops"]
+        description: "Git operations"
+      - name: "test_runner"
+        cost_tokens: 0
+        agents: ["dev", "qa"]
+        description: "Run test suites"
+
+  tier_3_mcp_external:
+    description: "MCP server integrations — requires configuration"
+    tools:
+      - name: "playwright"
+        cost_tokens: 50
+        description: "Browser automation for E2E testing"
+        config_template: "mcp-templates/playwright.yaml"
+      - name: "context7"
+        cost_tokens: 30
+        description: "Library documentation lookup"
+        config_template: "mcp-templates/context7.yaml"
+      - name: "figma"
+        cost_tokens: 40
+        description: "Figma design file access"
+        config_template: "mcp-templates/figma.yaml"
+      - name: "exa"
+        cost_tokens: 20
+        description: "Web search for research"
+        config_template: "mcp-templates/exa.yaml"

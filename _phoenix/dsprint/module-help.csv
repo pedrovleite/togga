@@ -1,0 +1,18 @@
+command,phase,description
+phoenix-dsprint-agent-facilitator,map,Activate the Facilitator — runs the sprint process
+phoenix-dsprint-long-term-goal,map,Set the long-term goal and sprint questions
+phoenix-dsprint-map-challenge,map,Map the challenge — create a user journey map
+phoenix-dsprint-pick-target,map,Pick the target area to focus on for the sprint
+phoenix-dsprint-agent-designer,sketch,Activate the Designer — leads sketching exercises
+phoenix-dsprint-lightning-demos,sketch,Run lightning demos — review existing solutions for inspiration
+phoenix-dsprint-sketch-solutions,sketch,Sketch solutions individually — detailed solution sketches
+phoenix-dsprint-crazy-eights,sketch,Run Crazy Eights — rapid sketching exercise for divergent ideas
+phoenix-dsprint-agent-decider,decide,Activate the Decider — makes final decisions
+phoenix-dsprint-sticky-vote,decide,Run sticky dot voting and the Decider's supervote
+phoenix-dsprint-storyboard,decide,Create the storyboard — the blueprint for the prototype
+phoenix-dsprint-agent-maker,prototype,Activate the Maker — builds the prototype
+phoenix-dsprint-build-prototype,prototype,Build a realistic prototype from the storyboard
+phoenix-dsprint-trial-run,prototype,Run a trial test to verify the prototype works for testing
+phoenix-dsprint-agent-interviewer,test,Activate the Interviewer — conducts user tests
+phoenix-dsprint-user-tests,test,Conduct user tests with 5 real users
+phoenix-dsprint-debrief,test,Debrief — analyze patterns and decide next steps

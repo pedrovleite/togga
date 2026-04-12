@@ -1,0 +1,50 @@
+module: shape-up
+version: "1.0.0"
+description: >
+  Shape Up methodology (Basecamp) — fixed-time, variable-scope cycles of 6 weeks.
+  Senior people shape work into pitches with an appetite (time budget), a betting
+  table decides what to build, small teams build with full autonomy, and a cooldown
+  period follows for cleanup and exploration. Ideal for product teams that want
+  meaningful progress without micromanagement or endless backlogs.
+
+phases:
+  - id: shape
+    name: "1 — Shape"
+    path: 1-shape
+    description: "Shape raw ideas into pitches with appetite, problem definition, solution sketch, and rabbit holes. The betting table decides which pitches to bet on."
+  - id: build
+    name: "2 — Build"
+    path: 2-build
+    description: "Small teams build the shaped work with full autonomy within the 6-week cycle. Track progress with hill charts, not status meetings."
+  - id: cooldown
+    name: "3 — Cooldown"
+    path: 3-cooldown
+    description: "Two-week cooldown for bug fixes, exploration, technical debt, and preparing the next cycle."
+
+agents:
+  - id: shaper
+    name: Shaper
+    description: "Shapes raw ideas into bounded pitches — defines the problem, sketches the solution, identifies rabbit holes, and sets the appetite."
+  - id: builder
+    name: Builder
+    description: "Programmer who builds the shaped work with full autonomy during the 6-week cycle."
+  - id: designer
+    name: Designer
+    description: "Works alongside the builder — designs in the context of the build, not in advance."
+  - id: qa
+    name: QA
+    description: "Validates quality during cooldown — bug smash, edge cases, polish."
+
+directories:
+  - shaper
+  - builder
+  - designer
+  - qa
+
+questions:
+  - key: cycle_length
+    prompt: "How long is a build cycle (e.g., 6 weeks)?"
+    default: "6 weeks"
+  - key: cooldown_length
+    prompt: "How long is the cooldown period (e.g., 2 weeks)?"
+    default: "2 weeks"

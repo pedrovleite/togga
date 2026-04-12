@@ -1,0 +1,66 @@
+code: safe
+name: "Phoenix SAFe"
+version: 0.1.0
+description: "Scaled Agile Framework — enterprise-scale agile with PI Planning, Agile Release Trains, value streams, and Lean Portfolio Management. Best for large organizations with multiple teams that need alignment, coordination, and predictable delivery at scale."
+default_selected: false
+
+questions:
+  - key: project_name
+    prompt: "Project name?"
+    type: text
+    default: ""
+    required: true
+
+  - key: pi_length
+    prompt: "PI (Program Increment) length (iterations)?"
+    type: select
+    options:
+      - "4"
+      - "5"
+      - "6"
+    default: "5"
+
+  - key: iteration_length
+    prompt: "Iteration length (weeks)?"
+    type: select
+    options:
+      - "2"
+      - "3"
+    default: "2"
+
+  - key: planning_artifacts
+    prompt: "Path for planning artifacts?"
+    type: text
+    default: "_phoenix-output/planning-artifacts"
+
+  - key: implementation_artifacts
+    prompt: "Path for implementation artifacts?"
+    type: text
+    default: "_phoenix-output/implementation-artifacts"
+
+  - key: project_knowledge
+    prompt: "Path to existing project documentation?"
+    type: text
+    default: "docs"
+
+  - key: enabled_mcps
+    prompt: "Select MCP integrations to enable:"
+    type: multiselect
+    options:
+      - playwright
+      - context7
+      - figma
+      - exa
+    default: []
+
+directories:
+  - _phoenix/agents/portfolio-manager/memory
+  - _phoenix/agents/rte/memory
+  - _phoenix/agents/product-management/memory
+  - _phoenix/agents/scrum-master/memory
+  - _phoenix/agents/dev/memory
+  - _phoenix/agents/qa/memory
+  - _phoenix/agents/devops/memory
+  - _phoenix/handoffs
+  - _phoenix-output/planning-artifacts
+  - _phoenix-output/implementation-artifacts
