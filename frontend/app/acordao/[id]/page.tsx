@@ -1,9 +1,34 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { api, type AcordaoDetail } from "../../lib/api";
 import { formatJuridicalText, formatSumario } from "../../lib/format-text";
 import { DescritorBadge } from "../../components/descritor-badge";
 import { DownloadPdf } from "../../components/download-pdf";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const { id } = await params;
+  try {
+    const a = await api<AcordaoDetail>(`/acordaos/${id}`);
+    const desc = a.sumario ? a.sumario.slice(0, 160).replace(/\n/g, " ") : `Acórdão ${a.processo} do ${a.tribunal}`;
+    return {
+      title: `${a.processo} — ${a.tribunal} | Togga`,
+      description: desc,
+      openGraph: {
+        title: `${a.processo} — ${a.tribunal}`,
+        description: desc,
+        type: "article",
+        url: `/acordao/${id}`,
+      },
+    };
+  } catch {
+    return { title: "Acórdão | Togga" };
+  }
+}
 
 export default async function AcordaoPage({
   params,
@@ -216,6 +241,22 @@ export default async function AcordaoPage({
           ← Voltar à pesquisa
         </Link>
       </div>
+
+      {/* JSON-LD */}
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify({
+            "@context": "https://schema.org",
+            "@type": "LegalCase",
+            name: acordao.processo,
+            description: acordao.sumario?.slice(0, 300),
+            datePublished: acordao.data_sessao,
+            author: { "@type": "Organization", name: acordao.tribunal_nome },
+            url: `/acordao/${id}`,
+          }),
+        }}
+      />
     </div>
   );
 }
