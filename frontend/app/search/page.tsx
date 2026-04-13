@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apiWithCookies, type SearchResponse } from "../lib/api";
+import { apiWithCookies, RateLimitError, type SearchResponse } from "../lib/api";
 import { SearchBar } from "../components/search-bar";
 import { DescritorBadge } from "../components/descritor-badge";
 import { Pagination } from "../components/pagination";
@@ -35,6 +35,7 @@ export default async function SearchPage({
   }
 
   let data: SearchResponse | null = null;
+  let rateLimited = false;
   try {
     const cookieStore = await cookies();
     const cookieHeader = cookieStore.toString();
@@ -47,8 +48,10 @@ export default async function SearchPage({
     qs.set("match", match);
     if (tribunal) tribunal.forEach((t) => qs.append("tribunal", t));
     data = await apiWithCookies<SearchResponse>(`/search?${qs.toString()}`, cookieHeader);
-  } catch {
-    // API error
+  } catch (e) {
+    if (e instanceof RateLimitError) {
+      rateLimited = true;
+    }
   }
 
   return (
@@ -57,7 +60,24 @@ export default async function SearchPage({
         <SearchBar defaultValue={query} autoFocus={false} />
       </div>
 
-      {!data && (
+      {rateLimited && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-6 text-center dark:border-amber-800 dark:bg-amber-950">
+          <p className="font-medium text-amber-800 dark:text-amber-200">
+            Atingiu o limite de 3 pesquisas diárias
+          </p>
+          <p className="mt-2 text-sm text-amber-700 dark:text-amber-300">
+            O limite renova à meia-noite. Para pesquisas ilimitadas, subscreva o plano Pro.
+          </p>
+          <Link
+            href="/pro"
+            className="mt-4 inline-block rounded-lg bg-amber-600 px-6 py-2 text-sm font-medium text-white transition hover:bg-amber-500"
+          >
+            Ver plano Pro — 2€/mês
+          </Link>
+        </div>
+      )}
+
+      {!data && !rateLimited && (
         <p className="text-neutral-500">
           Erro ao carregar resultados. Verifique que a API está a correr.
         </p>
