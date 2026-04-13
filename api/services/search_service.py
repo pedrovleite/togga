@@ -25,6 +25,7 @@ async def search_acordaos(
     page: int = 1,
     per_page: int = 20,
     sort: str = "relevance",
+    match: str = "any",
 ) -> SearchResponse:
     """Search acordaos in Meilisearch with filters, facets, and highlights."""
 
@@ -73,6 +74,9 @@ async def search_acordaos(
             "meio_processual", "url_original",
         ],
     }
+
+    # Matching strategy: "any" = OR (default), "all" = AND (intersection)
+    search_params["matchingStrategy"] = "all" if match == "all" else "last"
 
     if filter_str:
         search_params["filter"] = filter_str

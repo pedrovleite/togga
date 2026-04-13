@@ -27,6 +27,7 @@ async def search(
     page: Annotated[int, Query(ge=1)] = 1,
     per_page: Annotated[int, Query(ge=1, le=100)] = 20,
     sort: str = "relevance",
+    match: str = "any",
     meili: MeiliClient = Depends(get_meili),
     db: asyncpg.Pool = Depends(get_db),
 ) -> SearchResponse:
@@ -48,6 +49,7 @@ async def search(
         page=page,
         per_page=per_page,
         sort=sort,
+        match=match,
     )
 
 

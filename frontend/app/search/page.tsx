@@ -20,6 +20,7 @@ export default async function SearchPage({
         ? params.tribunal
         : undefined;
   const sort = typeof params.sort === "string" ? params.sort : "relevance";
+  const match = typeof params.match === "string" ? params.match : "any";
 
   if (!query) {
     return (
@@ -39,6 +40,7 @@ export default async function SearchPage({
     qs.set("page", String(page));
     qs.set("per_page", "20");
     qs.set("sort", sort);
+    qs.set("match", match);
     if (tribunal) tribunal.forEach((t) => qs.append("tribunal", t));
     data = await api<SearchResponse>(`/search?${qs.toString()}`);
   } catch {
@@ -65,19 +67,40 @@ export default async function SearchPage({
             {sort === "date" && " (ordenados por data)"}
           </p>
 
-          <div className="mt-4 flex gap-2 text-xs">
-            <Link
-              href={`/search?q=${encodeURIComponent(query)}&sort=relevance`}
-              className={`rounded-full px-3 py-1 transition ${sort === "relevance" ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" : "border border-neutral-200 text-neutral-500 hover:border-neutral-400 dark:border-neutral-700"}`}
-            >
-              Relevância
-            </Link>
-            <Link
-              href={`/search?q=${encodeURIComponent(query)}&sort=date`}
-              className={`rounded-full px-3 py-1 transition ${sort === "date" ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" : "border border-neutral-200 text-neutral-500 hover:border-neutral-400 dark:border-neutral-700"}`}
-            >
-              Data (recente)
-            </Link>
+          <div className="mt-4 flex flex-wrap items-center gap-4 text-xs">
+            <div className="flex gap-2">
+              <Link
+                href={`/search?q=${encodeURIComponent(query)}&sort=relevance&match=${match}`}
+                className={`rounded-full px-3 py-1 transition ${sort === "relevance" ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" : "border border-neutral-200 text-neutral-500 hover:border-neutral-400 dark:border-neutral-700"}`}
+              >
+                Relevância
+              </Link>
+              <Link
+                href={`/search?q=${encodeURIComponent(query)}&sort=date&match=${match}`}
+                className={`rounded-full px-3 py-1 transition ${sort === "date" ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" : "border border-neutral-200 text-neutral-500 hover:border-neutral-400 dark:border-neutral-700"}`}
+              >
+                Data (recente)
+              </Link>
+            </div>
+
+            <div className="h-4 w-px bg-neutral-200 dark:bg-neutral-700" />
+
+            <div className="flex gap-2">
+              <Link
+                href={`/search?q=${encodeURIComponent(query)}&sort=${sort}&match=any`}
+                className={`rounded-full px-3 py-1 transition ${match === "any" ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" : "border border-neutral-200 text-neutral-500 hover:border-neutral-400 dark:border-neutral-700"}`}
+                title="Resultados com qualquer termo (OR)"
+              >
+                Qualquer termo
+              </Link>
+              <Link
+                href={`/search?q=${encodeURIComponent(query)}&sort=${sort}&match=all`}
+                className={`rounded-full px-3 py-1 transition ${match === "all" ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" : "border border-neutral-200 text-neutral-500 hover:border-neutral-400 dark:border-neutral-700"}`}
+                title="Apenas resultados com todos os termos (AND)"
+              >
+                Todos os termos
+              </Link>
+            </div>
           </div>
 
           <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-4">
