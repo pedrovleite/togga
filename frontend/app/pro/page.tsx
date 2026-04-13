@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { ConfirmModal } from "../components/confirm-modal";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -17,6 +18,7 @@ export default function ProPage() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(false);
   const [cancelLoading, setCancelLoading] = useState(false);
+  const [showCancel, setShowCancel] = useState(false);
   const [message, setMessage] = useState("");
 
   useEffect(() => {
@@ -53,7 +55,7 @@ export default function ProPage() {
   }
 
   async function handleCancel() {
-    if (!confirm("Tem a certeza que quer cancelar a subscrição? O acesso Pro mantém-se até ao fim do período pago.")) return;
+    setShowCancel(false);
     setCancelLoading(true);
     try {
       const res = await fetch(`${API_URL}/payments/cancel`, {
@@ -99,8 +101,17 @@ export default function ProPage() {
                 Ativa até {new Date(user.plano_ativo_ate).toLocaleDateString("pt-PT", { year: "numeric", month: "long", day: "numeric" })}
               </p>
             )}
+            <ConfirmModal
+              open={showCancel}
+              title="Cancelar subscrição"
+              message="O acesso Pro mantém-se até ao fim do período pago. Tem a certeza?"
+              confirmLabel="Cancelar subscrição"
+              danger
+              onConfirm={handleCancel}
+              onCancel={() => setShowCancel(false)}
+            />
             <button
-              onClick={handleCancel}
+              onClick={() => setShowCancel(true)}
               disabled={cancelLoading}
               className="mt-4 rounded-lg border border-neutral-300 px-4 py-2 text-sm text-neutral-600 transition hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-600 dark:text-neutral-400 dark:hover:bg-neutral-800"
             >

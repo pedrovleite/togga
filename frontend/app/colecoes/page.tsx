@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { ConfirmModal } from "../components/confirm-modal";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -17,6 +18,7 @@ export default function ColecoesPage() {
   const [collections, setCollections] = useState<Collection[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [deleteId, setDeleteId] = useState<number | null>(null);
 
   useEffect(() => {
     fetch(`${API_URL}/pro/collections`, { credentials: "include" })
@@ -31,7 +33,7 @@ export default function ColecoesPage() {
   }, []);
 
   async function deleteCollection(id: number) {
-    if (!confirm("Apagar esta coleção?")) return;
+    setDeleteId(null);
     await fetch(`${API_URL}/pro/collections/${id}`, {
       method: "DELETE",
       credentials: "include",
@@ -82,7 +84,7 @@ export default function ColecoesPage() {
                 </p>
               </div>
               <button
-                onClick={() => deleteCollection(c.id)}
+                onClick={() => setDeleteId(c.id)}
                 className="ml-3 shrink-0 text-neutral-300 transition hover:text-red-500 dark:text-neutral-600"
                 title="Apagar"
               >
@@ -94,6 +96,16 @@ export default function ColecoesPage() {
           ))}
         </div>
       )}
+
+      <ConfirmModal
+        open={deleteId !== null}
+        title="Apagar coleção"
+        message="Tem a certeza que quer apagar esta coleção? Os acórdãos não serão afetados."
+        confirmLabel="Apagar"
+        danger
+        onConfirm={() => deleteId !== null && deleteCollection(deleteId)}
+        onCancel={() => setDeleteId(null)}
+      />
     </div>
   );
 }

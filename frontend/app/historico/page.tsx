@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { ConfirmModal } from "../components/confirm-modal";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -17,6 +18,7 @@ export default function HistoricoPage() {
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [showClear, setShowClear] = useState(false);
 
   useEffect(() => {
     fetch(`${API_URL}/search/history`, { credentials: "include" })
@@ -42,7 +44,7 @@ export default function HistoricoPage() {
   }
 
   async function clearAll() {
-    if (!confirm("Limpar todo o histórico de pesquisa?")) return;
+    setShowClear(false);
     await fetch(`${API_URL}/search/history`, {
       method: "DELETE",
       credentials: "include",
@@ -78,13 +80,23 @@ export default function HistoricoPage() {
         <h1 className="text-2xl font-bold">Histórico de pesquisa</h1>
         {entries.length > 0 && (
           <button
-            onClick={clearAll}
+            onClick={() => setShowClear(true)}
             className="text-xs text-neutral-400 hover:text-red-500 transition"
           >
             Limpar tudo
           </button>
         )}
       </div>
+
+      <ConfirmModal
+        open={showClear}
+        title="Limpar histórico"
+        message="Tem a certeza que quer apagar todo o histórico de pesquisa? Esta ação não pode ser revertida."
+        confirmLabel="Limpar tudo"
+        danger
+        onConfirm={clearAll}
+        onCancel={() => setShowClear(false)}
+      />
 
       {entries.length === 0 ? (
         <p className="mt-8 text-neutral-500">
