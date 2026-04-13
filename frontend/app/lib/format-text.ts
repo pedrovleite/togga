@@ -133,6 +133,41 @@ function collapseWhitespace(text: string): string {
   return result.trim();
 }
 
+/**
+ * Third pass: merge orphan paragraphs (short fragments like single words)
+ * back into the previous paragraph. This handles cases where the HTML
+ * parser split a sentence across multiple blank-line-separated blocks:
+ *   "desconsideradas\n\npelo\n\ncoletivo\n\ndo\n\nTRL,"
+ *   → "desconsideradas pelo coletivo do TRL,"
+ */
+function mergeOrphanParagraphs(text: string): string {
+  const paragraphs = text.split(/\n\n+/);
+  const merged: string[] = [];
+
+  for (const para of paragraphs) {
+    const trimmed = para.trim();
+    if (!trimmed) continue;
+
+    // A "short fragment" is a paragraph with very few words (1-3)
+    // that doesn't look like a heading or standalone content
+    const wordCount = trimmed.split(/\s+/).length;
+    const isShort = wordCount <= 3 && trimmed.length < 40;
+    const isNotHeading =
+      !/^[IVXLC]+\s*[.)\-–—]/.test(trimmed) &&
+      !/^\d+\s*[.)]/.test(trimmed) &&
+      !/^Acordam\s/i.test(trimmed);
+
+    if (isShort && isNotHeading && merged.length > 0) {
+      // Append to previous paragraph
+      merged[merged.length - 1] += " " + trimmed;
+    } else {
+      merged.push(trimmed);
+    }
+  }
+
+  return merged.join("\n\n");
+}
+
 const SECTION_HEADING = /^((?:[IVXLC]+|[0-9]+)\s*[.)\-–—]\s*)(.+)/;
 
 export function formatJuridicalText(raw: string | null | undefined): string {
@@ -141,11 +176,14 @@ export function formatJuridicalText(raw: string | null | undefined): string {
   // Normalize line endings
   let text = raw.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
 
-  // Phase 1: Stitch fragmented lines
+  // Phase 1: Stitch fragmented lines (within same paragraph)
   text = stitchLines(text);
 
   // Phase 2: Collapse whitespace
   text = collapseWhitespace(text);
+
+  // Phase 3: Merge orphan paragraphs (single words as separate paragraphs)
+  text = mergeOrphanParagraphs(text);
 
   // Phase 3: Split into paragraphs and format
   const paragraphs = text.split(/\n\n+/);
@@ -200,6 +238,7 @@ export function formatSumario(raw: string | null | undefined): string {
   let text = raw.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
   text = stitchLines(text);
   text = collapseWhitespace(text);
+  text = mergeOrphanParagraphs(text);
 
   const paragraphs = text.split(/\n\n+/);
   const htmlParts: string[] = [];
