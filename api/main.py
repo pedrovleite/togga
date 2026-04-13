@@ -19,7 +19,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     app.state.redis = await create_redis()
     app.state.meili = meilisearch.Client(
         settings.meilisearch_url,
-        settings.meilisearch_key or None,
+        settings.meili_master_key or None,
     )
     yield
     # Shutdown

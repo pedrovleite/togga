@@ -9,8 +9,9 @@ class SearchQuery(BaseModel):
 
     q: Annotated[str, Field(min_length=1, max_length=500)]
     tribunal: list[str] | None = None
-    area: str | None = None
+    area_tematica: str | None = None
     relator: str | None = None
+    meio_processual: str | None = None
     data_de: date | None = None
     data_ate: date | None = None
     page: Annotated[int, Field(ge=1)] = 1

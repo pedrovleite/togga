@@ -23,14 +23,14 @@ async def get_stats(db: asyncpg.Pool = Depends(get_db)) -> dict:
         )
 
         ultimo_acordao = await conn.fetchval(
-            "SELECT MAX(data) FROM acordaos"
+            "SELECT MAX(data_sessao) FROM acordaos"
         )
 
         acordaos_por_ano = await conn.fetch(
             """
-            SELECT EXTRACT(YEAR FROM data)::int AS ano, COUNT(*) AS total
+            SELECT EXTRACT(YEAR FROM data_sessao)::int AS ano, COUNT(*) AS total
             FROM acordaos
-            WHERE data IS NOT NULL
+            WHERE data_sessao IS NOT NULL
             GROUP BY ano
             ORDER BY ano DESC
             LIMIT 20

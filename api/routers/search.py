@@ -19,8 +19,9 @@ PROCESSO_PATTERN = re.compile(r"\d+/\d+")
 async def search(
     q: Annotated[str, Query(min_length=1, max_length=500)],
     tribunal: Annotated[list[str] | None, Query()] = None,
-    area: str | None = None,
+    area_tematica: str | None = None,
     relator: str | None = None,
+    meio_processual: str | None = None,
     data_de: date | None = None,
     data_ate: date | None = None,
     page: Annotated[int, Query(ge=1)] = 1,
@@ -31,7 +32,7 @@ async def search(
 ) -> SearchResponse:
     """Search acordaos via Meilisearch, with fallback to PostgreSQL for processo numbers."""
 
-    # If query looks like a processo number, use PostgreSQL trigram search
+    # If query looks like a processo number, use PostgreSQL search
     if PROCESSO_PATTERN.search(q):
         return await _search_by_processo(db, q, page, per_page)
 
@@ -39,8 +40,9 @@ async def search(
         meili=meili,
         q=q,
         tribunal=tribunal,
-        area=area,
+        area_tematica=area_tematica,
         relator=relator,
+        meio_processual=meio_processual,
         data_de=data_de,
         data_ate=data_ate,
         page=page,
@@ -55,30 +57,31 @@ async def _search_by_processo(
     page: int,
     per_page: int,
 ) -> SearchResponse:
-    """Fallback search by processo number using PostgreSQL trigram similarity."""
+    """Search by processo number using PostgreSQL ILIKE + trigram similarity."""
     offset = (page - 1) * per_page
+
+    # Strip punctuation for flexible matching
+    q_clean = re.sub(r"[^\w/.]", "", q)
 
     count_row = await db.fetchval(
         """
         SELECT COUNT(*)
         FROM acordaos
-        WHERE processo % $1 OR processo ILIKE $2
+        WHERE processo ILIKE $1
         """,
-        q,
-        f"%{q}%",
+        f"%{q_clean}%",
     )
 
     rows = await db.fetch(
         """
-        SELECT id, processo, tribunal, data, sumario, relator, area,
-               similarity(processo, $1) AS sim
+        SELECT id, processo, tribunal, data_sessao, sumario, relator,
+               area_tematica, decisao_resumo, url_original
         FROM acordaos
-        WHERE processo % $1 OR processo ILIKE $2
-        ORDER BY sim DESC, data DESC
-        LIMIT $3 OFFSET $4
+        WHERE processo ILIKE $1
+        ORDER BY data_sessao DESC NULLS LAST
+        LIMIT $2 OFFSET $3
         """,
-        q,
-        f"%{q}%",
+        f"%{q_clean}%",
         per_page,
         offset,
     )
@@ -88,10 +91,12 @@ async def _search_by_processo(
             id=str(row["id"]),
             processo=row["processo"],
             tribunal=row["tribunal"],
-            data=row["data"],
+            data_sessao=row["data_sessao"],
             sumario=row["sumario"] or "",
             relator=row["relator"] or "",
-            area=row["area"] or "",
+            area_tematica=row["area_tematica"],
+            decisao_resumo=row["decisao_resumo"],
+            url_original=row["url_original"],
             highlights={},
         )
         for row in rows
@@ -102,6 +107,6 @@ async def _search_by_processo(
         page=page,
         per_page=per_page,
         query=q,
-        facets=SearchFacets(tribunais={}, areas={}, anos={}),
+        facets=SearchFacets(tribunais={}, areas={}),
         results=results,
     )

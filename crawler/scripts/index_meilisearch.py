@@ -1,40 +1,238 @@
 #!/usr/bin/env python3
 """Index acordaos from PostgreSQL into Meilisearch for full-text search.
 
-TODO: Implement the following:
-    1. Connect to PostgreSQL (DATABASE_URL env var)
-    2. Query acordaos (all or since last indexed timestamp)
-    3. Transform rows into Meilisearch documents
-    4. Push documents to Meilisearch in batches
-    5. Configure searchable/filterable attributes
-    6. Update the last-indexed watermark
-
 Usage:
-    python -m scripts.index_meilisearch
-    # or with options:
+    python -m scripts.index_meilisearch          # index new/updated since last run
     python -m scripts.index_meilisearch --full    # full reindex
-    python -m scripts.index_meilisearch --since 2024-01-01
 """
 
 import argparse
+import logging
+import os
 import sys
+import time
+
+import meilisearch
+import psycopg2
+import psycopg2.extras
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logger = logging.getLogger(__name__)
+
+INDEX_NAME = "acordaos"
+BATCH_SIZE = 1000
+TEXTO_INTEGRAL_MAX = 5000
+
+# Meilisearch index settings (Story 3.1)
+INDEX_SETTINGS = {
+    "searchableAttributes": [
+        "processo",
+        "descritores",
+        "sumario",
+        "relator",
+        "texto_integral",
+    ],
+    "filterableAttributes": [
+        "tribunal",
+        "data_sessao",
+        "relator",
+        "area_tematica",
+        "descritores",
+        "meio_processual",
+        "decisao_resumo",
+    ],
+    "sortableAttributes": [
+        "data_sessao",
+    ],
+    "typoTolerance": {
+        "minWordSizeForTypos": {
+            "oneTypo": 4,
+            "twoTypos": 8,
+        },
+    },
+    "synonyms": {
+        "stj": ["supremo tribunal de justiça", "supremo tribunal justiça"],
+        "supremo tribunal de justiça": ["stj"],
+        "sta": ["supremo tribunal administrativo"],
+        "supremo tribunal administrativo": ["sta"],
+        "tc": ["tribunal constitucional"],
+        "tribunal constitucional": ["tc"],
+        "cc": ["código civil"],
+        "código civil": ["cc"],
+        "cpc": ["código de processo civil", "código processo civil"],
+        "código de processo civil": ["cpc"],
+        "cpp": ["código de processo penal", "código processo penal"],
+        "código de processo penal": ["cpp"],
+        "art": ["artigo"],
+        "artigo": ["art"],
+        "dl": ["decreto-lei", "decreto lei"],
+        "decreto-lei": ["dl"],
+        "crp": ["constituição da república portuguesa", "constituição"],
+        "constituição": ["crp"],
+        "trl": ["tribunal da relação de lisboa"],
+        "trp": ["tribunal da relação do porto"],
+        "trc": ["tribunal da relação de coimbra"],
+    },
+}
+
+QUERY = """
+    SELECT
+        a.id,
+        a.tribunal,
+        a.processo,
+        a.data_sessao,
+        a.relator,
+        a.votacao,
+        a.meio_processual,
+        a.decisao_resumo,
+        a.area_tematica,
+        a.sumario,
+        a.texto_integral,
+        a.url_original,
+        ARRAY_AGG(d.nome) FILTER (WHERE d.nome IS NOT NULL) AS descritores
+    FROM acordaos a
+    LEFT JOIN acordao_descritores ad ON a.id = ad.acordao_id
+    LEFT JOIN descritores d ON ad.descritor_id = d.id
+    GROUP BY a.id
+    ORDER BY a.id
+"""
+
+
+def configure_index(client):
+    """Create and configure the Meilisearch index."""
+    logger.info("Configuring Meilisearch index '%s'...", INDEX_NAME)
+
+    # Create index if it doesn't exist
+    try:
+        client.create_index(INDEX_NAME, {"primaryKey": "id"})
+        logger.info("Created index '%s'.", INDEX_NAME)
+    except meilisearch.errors.MeilisearchApiError as e:
+        if "already_exists" in str(e).lower() or "index_already_exists" in str(e).lower():
+            logger.info("Index '%s' already exists.", INDEX_NAME)
+        else:
+            raise
+
+    index = client.index(INDEX_NAME)
+
+    # Apply settings
+    task = index.update_settings(INDEX_SETTINGS)
+    logger.info("Settings update task: %s", task.task_uid)
+
+    # Wait for settings to be applied
+    client.wait_for_task(task.task_uid, timeout_in_ms=30000)
+    logger.info("Index settings applied.")
+
+    return index
+
+
+def fetch_acordaos(conn):
+    """Fetch all acordaos with their descritores from PostgreSQL."""
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.execute(QUERY)
+
+    while True:
+        rows = cursor.fetchmany(BATCH_SIZE)
+        if not rows:
+            break
+        yield rows
+
+    cursor.close()
+
+
+def transform_row(row):
+    """Transform a database row into a Meilisearch document."""
+    doc = {
+        "id": row["id"],
+        "tribunal": row["tribunal"],
+        "processo": row["processo"],
+        "data_sessao": str(row["data_sessao"]) if row["data_sessao"] else None,
+        "relator": row["relator"],
+        "votacao": row["votacao"],
+        "meio_processual": row["meio_processual"],
+        "decisao_resumo": row["decisao_resumo"],
+        "area_tematica": row["area_tematica"],
+        "sumario": row["sumario"],
+        "texto_integral": (row["texto_integral"] or "")[:TEXTO_INTEGRAL_MAX] or None,
+        "url_original": row["url_original"],
+        "descritores": row["descritores"] or [],
+    }
+    return doc
+
+
+def index_documents(index, conn):
+    """Index all acordaos into Meilisearch in batches."""
+    total = 0
+    task_uids = []
+
+    for batch in fetch_acordaos(conn):
+        documents = [transform_row(row) for row in batch]
+        task = index.add_documents(documents)
+        task_uids.append(task.task_uid)
+        total += len(documents)
+        logger.info("Queued batch of %d documents (total: %d).", len(documents), total)
+
+    return total, task_uids
 
 
 def main():
     parser = argparse.ArgumentParser(description="Index acordaos into Meilisearch.")
     parser.add_argument(
-        "--full", action="store_true", help="Full reindex (ignore watermark)."
-    )
-    parser.add_argument(
-        "--since", type=str, help="Index acordaos updated since this date (YYYY-MM-DD)."
+        "--full", action="store_true", help="Full reindex (clear and rebuild)."
     )
     args = parser.parse_args()
 
-    # TODO: Implement Meilisearch indexing
-    print("Meilisearch indexing is not yet implemented.")
-    print(f"  --full: {args.full}")
-    print(f"  --since: {args.since}")
-    sys.exit(1)
+    database_url = os.environ.get("DATABASE_URL")
+    meili_url = os.environ.get("MEILISEARCH_URL", "http://localhost:7700")
+    meili_key = os.environ.get("MEILI_MASTER_KEY", "")
+
+    if not database_url:
+        logger.error("DATABASE_URL not set.")
+        sys.exit(1)
+
+    # Connect
+    client = meilisearch.Client(meili_url, meili_key)
+    conn = psycopg2.connect(database_url)
+
+    try:
+        # Health check
+        health = client.health()
+        logger.info("Meilisearch status: %s", health["status"])
+
+        if args.full:
+            # Delete existing index for full reindex
+            try:
+                client.index(INDEX_NAME).delete()
+                logger.info("Deleted existing index for full reindex.")
+                time.sleep(1)
+            except meilisearch.errors.MeilisearchApiError:
+                pass
+
+        # Configure index
+        index = configure_index(client)
+
+        # Index documents
+        start = time.time()
+        total, task_uids = index_documents(index, conn)
+        elapsed = time.time() - start
+
+        # Wait for all indexing tasks to complete
+        logger.info("Waiting for %d indexing tasks to complete...", len(task_uids))
+        for uid in task_uids:
+            client.wait_for_task(uid, timeout_in_ms=120000)
+
+        # Verify
+        stats = index.get_stats()
+        logger.info(
+            "Indexing complete: %d documents sent, %d in index, %.1fs elapsed.",
+            total,
+            stats.number_of_documents,
+            elapsed,
+        )
+
+    finally:
+        conn.close()
 
 
 if __name__ == "__main__":

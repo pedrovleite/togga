@@ -7,7 +7,7 @@ class Settings(BaseSettings):
 
     # Meilisearch
     meilisearch_url: str = "http://localhost:7700"
-    meilisearch_key: str = ""
+    meili_master_key: str = ""
 
     # Redis
     redis_url: str = "redis://localhost:6379"
@@ -31,8 +31,9 @@ class Settings(BaseSettings):
     environment: str = "development"
 
     model_config = {
-        "env_file": ".env",
+        "env_file": ("../.env", ".env"),
         "env_file_encoding": "utf-8",
+        "extra": "ignore",
     }
 
 

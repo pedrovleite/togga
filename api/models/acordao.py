@@ -9,10 +9,14 @@ class AcordaoSummary(BaseModel):
     id: str
     processo: str
     tribunal: str
-    data: date_type | None = None
+    data_sessao: date_type | None = None
     sumario: str
     relator: str
-    area: str
+    area_tematica: str | None = None
+    decisao_resumo: str | None = None
+    descritores: list[str] = []
+    meio_processual: str | None = None
+    url_original: str | None = None
     highlights: dict[str, str] = {}
 
 
@@ -23,17 +27,20 @@ class AcordaoDetail(BaseModel):
     processo: str
     tribunal: str
     tribunal_nome: str
-    data: date_type | None = None
-    sumario: str
+    data_sessao: date_type | None = None
+    relator: str | None = None
+    votacao: str | None = None
+    meio_processual: str | None = None
+    decisao_resumo: str | None = None
+    area_tematica: str | None = None
+    seccao: str | None = None
+    sumario: str | None = None
     texto_integral: str | None = None
     tem_texto_integral: bool = False
-    relator: str
-    area: str
-    seccao: str | None = None
-    votacao: str | None = None
+    descritores: list[str] = []
+    legislacao_nacional: str | None = None
+    jurisprudencia_nacional: str | None = None
     url_original: str | None = None
-    descritores: list[dict] = []
-    legislacao_citada: list[dict] = []
 
 
 class SearchFacets(BaseModel):
@@ -41,7 +48,6 @@ class SearchFacets(BaseModel):
 
     tribunais: dict[str, int] = {}
     areas: dict[str, int] = {}
-    anos: dict[str, int] = {}
 
 
 class SearchResponse(BaseModel):

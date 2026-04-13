@@ -8,8 +8,8 @@ MEILI_INDEX = "acordaos"
 
 SORT_MAP = {
     "relevance": None,
-    "data_desc": ["data:desc"],
-    "data_asc": ["data:asc"],
+    "date": ["data_sessao:desc"],
+    "date_asc": ["data_sessao:asc"],
 }
 
 
@@ -17,8 +17,9 @@ async def search_acordaos(
     meili: MeiliClient,
     q: str,
     tribunal: list[str] | None = None,
-    area: str | None = None,
+    area_tematica: str | None = None,
     relator: str | None = None,
+    meio_processual: str | None = None,
     data_de: date | None = None,
     data_ate: date | None = None,
     page: int = 1,
@@ -34,17 +35,20 @@ async def search_acordaos(
         tribunal_filter = " OR ".join(f'tribunal = "{t}"' for t in tribunal)
         filters.append(f"({tribunal_filter})")
 
-    if area:
-        filters.append(f'area = "{area}"')
+    if area_tematica:
+        filters.append(f'area_tematica = "{area_tematica}"')
 
     if relator:
         filters.append(f'relator = "{relator}"')
 
+    if meio_processual:
+        filters.append(f'meio_processual = "{meio_processual}"')
+
     if data_de:
-        filters.append(f"data_timestamp >= {int(data_de.strftime('%Y%m%d'))}")
+        filters.append(f'data_sessao >= "{data_de.isoformat()}"')
 
     if data_ate:
-        filters.append(f"data_timestamp <= {int(data_ate.strftime('%Y%m%d'))}")
+        filters.append(f'data_sessao <= "{data_ate.isoformat()}"')
 
     filter_str = " AND ".join(filters) if filters else None
 
@@ -60,10 +64,13 @@ async def search_acordaos(
         "attributesToHighlight": ["sumario", "texto_integral"],
         "highlightPreTag": "<mark>",
         "highlightPostTag": "</mark>",
-        "facets": ["tribunal", "area", "ano"],
+        "attributesToCrop": ["texto_integral"],
+        "cropLength": 200,
+        "facets": ["tribunal", "area_tematica"],
         "attributesToRetrieve": [
-            "id", "processo", "tribunal", "data", "sumario",
-            "relator", "area",
+            "id", "processo", "tribunal", "data_sessao", "sumario",
+            "relator", "area_tematica", "decisao_resumo", "descritores",
+            "meio_processual", "url_original",
         ],
     }
 
@@ -92,10 +99,14 @@ async def search_acordaos(
                 id=str(hit["id"]),
                 processo=hit.get("processo", ""),
                 tribunal=hit.get("tribunal", ""),
-                data=hit.get("data"),
+                data_sessao=hit.get("data_sessao"),
                 sumario=hit.get("sumario", ""),
                 relator=hit.get("relator", ""),
-                area=hit.get("area", ""),
+                area_tematica=hit.get("area_tematica"),
+                decisao_resumo=hit.get("decisao_resumo"),
+                descritores=hit.get("descritores") or [],
+                meio_processual=hit.get("meio_processual"),
+                url_original=hit.get("url_original"),
                 highlights=highlights,
             )
         )
@@ -104,8 +115,7 @@ async def search_acordaos(
     facet_distribution = result.get("facetDistribution", {})
     facets = SearchFacets(
         tribunais=facet_distribution.get("tribunal", {}),
-        areas=facet_distribution.get("area", {}),
-        anos=facet_distribution.get("ano", {}),
+        areas=facet_distribution.get("area_tematica", {}),
     )
 
     total = result.get("estimatedTotalHits", 0)
