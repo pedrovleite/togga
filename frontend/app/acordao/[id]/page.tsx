@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { api, type AcordaoDetail } from "../../lib/api";
+import { formatJuridicalText, formatSumario } from "../../lib/format-text";
 import { DescritorBadge } from "../../components/descritor-badge";
 
 export default async function AcordaoPage({
@@ -17,11 +18,14 @@ export default async function AcordaoPage({
     notFound();
   }
 
-  const meta = [
+  const metaLeft = [
     { label: "Tribunal", value: acordao.tribunal_nome },
     { label: "Processo", value: acordao.processo },
-    { label: "Data", value: acordao.data_sessao ? new Date(acordao.data_sessao).toLocaleDateString("pt-PT") : null },
+    { label: "Data da Sessao", value: acordao.data_sessao ? new Date(acordao.data_sessao).toLocaleDateString("pt-PT", { year: "numeric", month: "long", day: "numeric" }) : null },
     { label: "Relator", value: acordao.relator },
+  ].filter((m) => m.value);
+
+  const metaRight = [
     { label: "Votacao", value: acordao.votacao },
     { label: "Meio Processual", value: acordao.meio_processual },
     { label: "Decisao", value: acordao.decisao_resumo },
@@ -29,20 +33,35 @@ export default async function AcordaoPage({
     { label: "Seccao", value: acordao.seccao },
   ].filter((m) => m.value);
 
+  const sumarioHtml = formatSumario(acordao.sumario);
+  const textoHtml = formatJuridicalText(acordao.texto_integral);
+
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
       {/* Header */}
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <span className="rounded bg-neutral-100 px-2 py-0.5 text-xs font-semibold text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400">
+            <Link
+              href={`/tribunal/${acordao.tribunal.toLowerCase()}`}
+              className="rounded bg-neutral-900 px-2 py-0.5 text-xs font-semibold text-white transition hover:bg-neutral-700 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
+            >
               {acordao.tribunal}
-            </span>
-            <h1 className="text-xl font-bold">{acordao.processo}</h1>
+            </Link>
+            <h1 className="text-xl font-bold tracking-tight">
+              {acordao.processo}
+            </h1>
           </div>
           {acordao.relator && (
-            <p className="mt-1 text-sm text-neutral-500">
+            <p className="mt-1.5 text-sm text-neutral-500">
               Relator: {acordao.relator}
+              {acordao.data_sessao && (
+                <span>
+                  {" "}
+                  ·{" "}
+                  {new Date(acordao.data_sessao).toLocaleDateString("pt-PT")}
+                </span>
+              )}
             </p>
           )}
         </div>
@@ -51,28 +70,59 @@ export default async function AcordaoPage({
             href={acordao.url_original}
             target="_blank"
             rel="noopener noreferrer"
-            className="shrink-0 rounded-md border border-neutral-200 px-3 py-1.5 text-xs font-medium text-neutral-600 transition hover:border-neutral-400 hover:text-foreground dark:border-neutral-700 dark:text-neutral-400"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-700 shadow-sm transition hover:bg-neutral-50 hover:border-neutral-400 dark:border-neutral-600 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
           >
+            <svg
+              className="h-4 w-4"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"
+              />
+            </svg>
             Ver original na DGSI
           </a>
         )}
       </div>
 
       {/* Metadados */}
-      <section className="mt-6 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
-        <div className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
-          {meta.map((m) => (
-            <div key={m.label}>
-              <span className="text-xs text-neutral-400">{m.label}</span>
-              <p className="mt-0.5">{m.value}</p>
-            </div>
-          ))}
+      <section className="mt-6 rounded-xl border border-neutral-200 bg-neutral-50/50 p-5 dark:border-neutral-800 dark:bg-neutral-900/50">
+        <div className="grid grid-cols-1 gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
+          <div className="space-y-3">
+            {metaLeft.map((m) => (
+              <div key={m.label}>
+                <span className="text-[11px] font-medium uppercase tracking-wider text-neutral-400">
+                  {m.label}
+                </span>
+                <p className="mt-0.5 text-neutral-800 dark:text-neutral-200">
+                  {m.value}
+                </p>
+              </div>
+            ))}
+          </div>
+          <div className="space-y-3">
+            {metaRight.map((m) => (
+              <div key={m.label}>
+                <span className="text-[11px] font-medium uppercase tracking-wider text-neutral-400">
+                  {m.label}
+                </span>
+                <p className="mt-0.5 text-neutral-800 dark:text-neutral-200">
+                  {m.value}
+                </p>
+              </div>
+            ))}
+          </div>
         </div>
       </section>
 
       {/* Descritores */}
       {acordao.descritores.length > 0 && (
-        <section className="mt-4 flex flex-wrap gap-1.5">
+        <section className="mt-5 flex flex-wrap gap-1.5">
           {acordao.descritores.map((d) => (
             <DescritorBadge key={d} nome={d} />
           ))}
@@ -81,26 +131,34 @@ export default async function AcordaoPage({
 
       {/* Sumario */}
       {acordao.sumario && (
-        <section className="mt-6">
-          <h2 className="text-sm font-semibold text-neutral-500">Sumario</h2>
-          <div className="mt-2 whitespace-pre-line text-sm leading-relaxed text-neutral-700 dark:text-neutral-300">
-            {acordao.sumario}
-          </div>
+        <section className="mt-8">
+          <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-neutral-400">
+            <span className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
+            Sumario
+            <span className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
+          </h2>
+          <div
+            className="mt-4 text-[15px] leading-relaxed text-neutral-700 dark:text-neutral-300"
+            dangerouslySetInnerHTML={{ __html: sumarioHtml }}
+          />
         </section>
       )}
 
       {/* Texto Integral */}
-      {acordao.tem_texto_integral && acordao.texto_integral ? (
-        <section className="mt-8">
-          <h2 className="text-sm font-semibold text-neutral-500">
+      {acordao.tem_texto_integral && textoHtml ? (
+        <section className="mt-10">
+          <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-neutral-400">
+            <span className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
             Texto Integral
+            <span className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
           </h2>
-          <div className="mt-3 max-w-none whitespace-pre-line text-[15px] leading-[1.7] text-neutral-800 dark:text-neutral-200">
-            {acordao.texto_integral}
-          </div>
+          <article
+            className="mt-6 text-[15px] leading-[1.8] text-neutral-800 dark:text-neutral-200 [&_h3]:scroll-mt-20"
+            dangerouslySetInnerHTML={{ __html: textoHtml }}
+          />
         </section>
       ) : (
-        <section className="mt-8 rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950">
+        <section className="mt-10 rounded-xl border border-amber-200 bg-amber-50 p-5 dark:border-amber-900 dark:bg-amber-950/50">
           <p className="text-sm text-amber-800 dark:text-amber-200">
             Texto integral nao disponivel nesta base.{" "}
             {acordao.url_original && (
@@ -108,7 +166,7 @@ export default async function AcordaoPage({
                 href={acordao.url_original}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="underline"
+                className="font-medium underline"
               >
                 Consultar o original na DGSI
               </a>
@@ -119,15 +177,41 @@ export default async function AcordaoPage({
 
       {/* Legislacao */}
       {acordao.legislacao_nacional && (
-        <section className="mt-6">
-          <h2 className="text-sm font-semibold text-neutral-500">
+        <section className="mt-8">
+          <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-neutral-400">
+            <span className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
             Legislacao Nacional
+            <span className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
           </h2>
-          <p className="mt-2 whitespace-pre-line text-sm text-neutral-600 dark:text-neutral-400">
+          <p className="mt-4 whitespace-pre-line text-sm text-neutral-600 dark:text-neutral-400">
             {acordao.legislacao_nacional}
           </p>
         </section>
       )}
+
+      {/* Jurisprudencia */}
+      {acordao.jurisprudencia_nacional && (
+        <section className="mt-6">
+          <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-neutral-400">
+            <span className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
+            Jurisprudencia Nacional
+            <span className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
+          </h2>
+          <p className="mt-4 whitespace-pre-line text-sm text-neutral-600 dark:text-neutral-400">
+            {acordao.jurisprudencia_nacional}
+          </p>
+        </section>
+      )}
+
+      {/* Back link */}
+      <div className="mt-12 border-t border-neutral-200 pt-6 dark:border-neutral-800">
+        <Link
+          href="/search"
+          className="text-sm text-neutral-500 transition hover:text-foreground"
+        >
+          ← Voltar a pesquisa
+        </Link>
+      </div>
     </div>
   );
 }
