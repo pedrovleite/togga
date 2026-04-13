@@ -91,7 +91,7 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     environment:
-      NEXT_PUBLIC_API_URL: ${API_URL:-http://api:8000}
+      NEXT_PUBLIC_API_URL: http://api:8000
     depends_on:
       api:
         condition: service_healthy
