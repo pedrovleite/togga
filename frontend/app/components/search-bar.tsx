@@ -28,7 +28,7 @@ export function SearchBar({
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Pesquisar acordaos, descritores, processos..."
+          placeholder="Pesquisar acórdãos, descritores, processos..."
           className="w-full rounded-xl border border-neutral-300 bg-white px-5 py-3.5 text-base shadow-sm outline-none transition placeholder:text-neutral-400 focus:border-neutral-500 focus:ring-2 focus:ring-neutral-200 dark:border-neutral-700 dark:bg-neutral-900 dark:placeholder:text-neutral-500 dark:focus:border-neutral-500 dark:focus:ring-neutral-800"
           autoFocus={autoFocus}
         />

@@ -9,9 +9,9 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Togga — Jurisprudencia Portuguesa",
+  title: "Togga — Jurisprudência Portuguesa",
   description:
-    "Pesquisa de jurisprudencia portuguesa. Acordaos dos tribunais superiores, finalmente legiveis.",
+    "Pesquisa de jurisprudência portuguesa. Acórdãos dos tribunais superiores, finalmente legíveis.",
 };
 
 export default function RootLayout({

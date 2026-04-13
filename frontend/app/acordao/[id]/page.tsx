@@ -21,16 +21,16 @@ export default async function AcordaoPage({
   const metaLeft = [
     { label: "Tribunal", value: acordao.tribunal_nome },
     { label: "Processo", value: acordao.processo },
-    { label: "Data da Sessao", value: acordao.data_sessao ? new Date(acordao.data_sessao).toLocaleDateString("pt-PT", { year: "numeric", month: "long", day: "numeric" }) : null },
+    { label: "Data da Sessão", value: acordao.data_sessao ? new Date(acordao.data_sessao).toLocaleDateString("pt-PT", { year: "numeric", month: "long", day: "numeric" }) : null },
     { label: "Relator", value: acordao.relator },
   ].filter((m) => m.value);
 
   const metaRight = [
-    { label: "Votacao", value: acordao.votacao },
+    { label: "Votação", value: acordao.votacao },
     { label: "Meio Processual", value: acordao.meio_processual },
-    { label: "Decisao", value: acordao.decisao_resumo },
-    { label: "Area Tematica", value: acordao.area_tematica },
-    { label: "Seccao", value: acordao.seccao },
+    { label: "Decisão", value: acordao.decisao_resumo },
+    { label: "Área Temática", value: acordao.area_tematica },
+    { label: "Secção", value: acordao.seccao },
   ].filter((m) => m.value);
 
   const sumarioHtml = formatSumario(acordao.sumario);
@@ -129,12 +129,12 @@ export default async function AcordaoPage({
         </section>
       )}
 
-      {/* Sumario */}
+      {/* Sumário */}
       {acordao.sumario && (
         <section className="mt-8">
           <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-neutral-400">
             <span className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
-            Sumario
+            Sumário
             <span className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
           </h2>
           <div
@@ -160,7 +160,7 @@ export default async function AcordaoPage({
       ) : (
         <section className="mt-10 rounded-xl border border-amber-200 bg-amber-50 p-5 dark:border-amber-900 dark:bg-amber-950/50">
           <p className="text-sm text-amber-800 dark:text-amber-200">
-            Texto integral nao disponivel nesta base.{" "}
+            Texto integral não disponível nesta base.{" "}
             {acordao.url_original && (
               <a
                 href={acordao.url_original}
@@ -175,12 +175,12 @@ export default async function AcordaoPage({
         </section>
       )}
 
-      {/* Legislacao */}
+      {/* Legislação */}
       {acordao.legislacao_nacional && (
         <section className="mt-8">
           <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-neutral-400">
             <span className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
-            Legislacao Nacional
+            Legislação Nacional
             <span className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
           </h2>
           <p className="mt-4 whitespace-pre-line text-sm text-neutral-600 dark:text-neutral-400">
@@ -189,12 +189,12 @@ export default async function AcordaoPage({
         </section>
       )}
 
-      {/* Jurisprudencia */}
+      {/* Jurisprudência */}
       {acordao.jurisprudencia_nacional && (
         <section className="mt-6">
           <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-neutral-400">
             <span className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
-            Jurisprudencia Nacional
+            Jurisprudência Nacional
             <span className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
           </h2>
           <p className="mt-4 whitespace-pre-line text-sm text-neutral-600 dark:text-neutral-400">
@@ -209,7 +209,7 @@ export default async function AcordaoPage({
           href="/search"
           className="text-sm text-neutral-500 transition hover:text-foreground"
         >
-          ← Voltar a pesquisa
+          ← Voltar à pesquisa
         </Link>
       </div>
     </div>

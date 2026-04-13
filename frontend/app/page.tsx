@@ -20,7 +20,7 @@ export default async function Home() {
       <div className="w-full max-w-xl text-center">
         <h1 className="text-5xl font-bold tracking-tight">Togga</h1>
         <p className="mt-3 text-lg text-neutral-600 dark:text-neutral-400">
-          Jurisprudencia portuguesa, finalmente legivel
+          Jurisprudência portuguesa, finalmente legível
         </p>
 
         <div className="mt-8">
@@ -33,7 +33,7 @@ export default async function Home() {
               <span className="block text-2xl font-semibold text-foreground">
                 {stats.total_acordaos.toLocaleString("pt-PT")}
               </span>
-              Acordaos
+              Acórdãos
             </div>
             <div className="h-8 w-px bg-neutral-200 dark:bg-neutral-700" />
             <div>
@@ -70,7 +70,7 @@ export default async function Home() {
         )}
 
         <p className="mt-8 text-xs text-neutral-400">
-          Experimente: responsabilidade civil, divorcio, contrato de trabalho
+          Experimente: responsabilidade civil, divórcio, contrato de trabalho
         </p>
       </div>
     </div>

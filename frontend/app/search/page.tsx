@@ -53,7 +53,7 @@ export default async function SearchPage({
 
       {!data && (
         <p className="text-neutral-500">
-          Erro ao carregar resultados. Verifique que a API esta a correr.
+          Erro ao carregar resultados. Verifique que a API está a correr.
         </p>
       )}
 
@@ -70,7 +70,7 @@ export default async function SearchPage({
               href={`/search?q=${encodeURIComponent(query)}&sort=relevance`}
               className={`rounded-full px-3 py-1 transition ${sort === "relevance" ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" : "border border-neutral-200 text-neutral-500 hover:border-neutral-400 dark:border-neutral-700"}`}
             >
-              Relevancia
+              Relevância
             </Link>
             <Link
               href={`/search?q=${encodeURIComponent(query)}&sort=date`}
@@ -111,7 +111,7 @@ export default async function SearchPage({
                 {Object.keys(data.facets.areas).length > 0 && (
                   <>
                     <h2 className="mt-4 text-sm font-semibold text-neutral-500">
-                      Area Tematica
+                      Área Temática
                     </h2>
                     <div className="mt-2 space-y-1">
                       {Object.entries(data.facets.areas)
@@ -200,7 +200,7 @@ export default async function SearchPage({
 
               {data.results.length === 0 && (
                 <p className="text-neutral-500">
-                  Nenhum resultado encontrado.
+                  Nenhum resultado encontrado. Tente termos diferentes.
                 </p>
               )}
 

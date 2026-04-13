@@ -80,7 +80,7 @@ export default function RegisterPage() {
         </form>
 
         <p className="mt-4 text-center text-sm text-neutral-500">
-          Ja tem conta?{" "}
+          Já tem conta?{" "}
           <Link
             href="/auth/login"
             className="font-medium text-foreground hover:underline"

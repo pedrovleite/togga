@@ -17,7 +17,7 @@ export default function LoginPage() {
       <div className="w-full max-w-sm">
         <h1 className="text-2xl font-bold">Entrar</h1>
         <p className="mt-1 text-sm text-neutral-500">
-          Aceda a sua conta Togga
+          Aceda à sua conta Togga
         </p>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
@@ -63,7 +63,7 @@ export default function LoginPage() {
         </form>
 
         <p className="mt-4 text-center text-sm text-neutral-500">
-          Ainda nao tem conta?{" "}
+          Ainda não tem conta?{" "}
           <Link
             href="/auth/register"
             className="font-medium text-foreground hover:underline"

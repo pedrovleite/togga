@@ -25,14 +25,14 @@ export default async function TribunalPage({
       </span>
       <h1 className="mt-2 text-2xl font-bold">{tribunal.nome}</h1>
       <p className="mt-1 text-sm text-neutral-500">
-        {tribunal.total_acordaos.toLocaleString("pt-PT")} acordaos
+        {tribunal.total_acordaos.toLocaleString("pt-PT")} acórdãos
       </p>
 
       {/* Pesquisa pre-filtrada */}
       <div className="mt-6">
         <SearchBar defaultValue="" autoFocus={false} />
         <p className="mt-1 text-xs text-neutral-400">
-          Pesquisa dentro de {tribunal.codigo}
+          Pesquisar dentro de {tribunal.codigo}
         </p>
       </div>
 
