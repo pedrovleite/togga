@@ -101,7 +101,7 @@ export function SaveToCollection({ acordaoId }: { acordaoId: string }) {
       </button>
 
       {open && (
-        <div className="fixed inset-x-4 top-auto z-50 mt-2 max-w-sm rounded-xl border border-neutral-200 bg-white p-4 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:w-72 dark:border-neutral-700 dark:bg-neutral-900">
+        <div className="fixed inset-x-4 top-auto z-50 mt-2 rounded-xl border border-neutral-200 bg-white p-4 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:w-80 dark:border-neutral-700 dark:bg-neutral-900">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-400">
             Guardar em coleção
           </h3>
@@ -128,21 +128,21 @@ export function SaveToCollection({ acordaoId }: { acordaoId: string }) {
             </div>
           )}
 
-          <div className="mt-3 flex gap-2">
+          <div className="mt-3 space-y-2">
             <input
               type="text"
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && createAndAdd()}
-              placeholder="Nova coleção..."
-              className="flex-1 rounded-lg border border-neutral-200 px-3 py-1.5 text-sm outline-none focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-800"
+              placeholder="Nome da nova coleção..."
+              className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-sm outline-none focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-800"
             />
             <button
               onClick={createAndAdd}
               disabled={loading || !newName.trim()}
-              className="rounded-lg bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-neutral-700 disabled:opacity-50 dark:bg-white dark:text-neutral-900"
+              className="w-full rounded-lg bg-neutral-900 py-2 text-sm font-medium text-white transition hover:bg-neutral-700 disabled:opacity-50 dark:bg-white dark:text-neutral-900"
             >
-              Criar
+              Criar e adicionar
             </button>
           </div>
 
