@@ -37,7 +37,7 @@ class BaseDGSISpider(scrapy.Spider):
 
     def start_requests(self):
         """Begin crawling from the main index page."""
-        url = f"{self.base_url}/{self.view_id}?SearchOrder=4&SearchMax=0&SearchCount=40"
+        url = f"{self.base_url}?OpenDatabase&Start=1"
         yield scrapy.Request(url, callback=self.parse_index, dont_filter=True)
 
     def parse_index(self, response):
@@ -65,21 +65,28 @@ class BaseDGSISpider(scrapy.Spider):
         if self.limit and self._count >= self.limit:
             return
 
-        # Look for "Seguinte" (next page) link
+        # Look for "Next" pagination link
+        # DGSI uses ?OpenDatabase&Start=N for pagination
         next_links = response.xpath(
-            '//a[contains(text(), "Seguinte")]/@href'
+            '//a[contains(@href, "Start=")]/@href'
         ).getall()
-        if not next_links:
-            # Also try Portuguese variations
-            next_links = response.xpath(
-                '//a[contains(text(), "seguinte")]/@href'
-            ).getall()
 
-        for next_href in next_links[:1]:
-            next_url = urljoin(response.url, next_href)
-            yield scrapy.Request(
-                next_url, callback=self.parse_index, dont_filter=True
-            )
+        if next_links:
+            # Pick the link with the highest Start value (next page)
+            import re as _re
+            current_start = 1
+            start_match = _re.search(r'Start=(\d+)', response.url)
+            if start_match:
+                current_start = int(start_match.group(1))
+
+            for href in next_links:
+                m = _re.search(r'Start=(\d+)', href)
+                if m and int(m.group(1)) > current_start:
+                    next_url = urljoin(response.url, href)
+                    yield scrapy.Request(
+                        next_url, callback=self.parse_index, dont_filter=True
+                    )
+                    break
 
     def parse_acordao(self, response):
         """Parse a single acordao page and yield an AcordaoItem."""

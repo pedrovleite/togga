@@ -1,11 +1,15 @@
 """Tests for the parser and normalizer modules."""
 
 import hashlib
+import os
 
 import pytest
 
 from parsers.normalizers import normalize_descritor, normalize_relator, parse_date
 from parsers.encoding_utils import decode_response
+from parsers.acordao_parser import parse_acordao
+
+FIXTURES_DIR = os.path.join(os.path.dirname(__file__), "..", "fixtures")
 
 
 class TestParseDate:
@@ -103,14 +107,74 @@ class TestDecodeResponse:
         assert decode_response(b"") == ""
 
 
+class TestSTJFixtures:
+    """Tests against real STJ HTML fixtures."""
+
+    @pytest.fixture
+    def fixture_1(self):
+        path = os.path.join(FIXTURES_DIR, "stj", "acordao_1.html")
+        with open(path, "rb") as f:
+            return parse_acordao(f.read(), "STJ")
+
+    @pytest.fixture
+    def fixture_2(self):
+        path = os.path.join(FIXTURES_DIR, "stj", "acordao_2.html")
+        with open(path, "rb") as f:
+            return parse_acordao(f.read(), "STJ")
+
+    @pytest.fixture
+    def fixture_3(self):
+        path = os.path.join(FIXTURES_DIR, "stj", "acordao_3.html")
+        with open(path, "rb") as f:
+            return parse_acordao(f.read(), "STJ")
+
+    def test_fixture_1_parses(self, fixture_1):
+        assert fixture_1 is not None
+        assert fixture_1["tribunal"] == "STJ"
+        assert fixture_1["processo"] == "3799/20.4JAPRT.3.P1.S1"
+        assert fixture_1["relator"] == "Carlos Campos Lobo"
+        assert fixture_1["data_sessao"] == "2026-03-25"
+        assert len(fixture_1["descritores"]) >= 10
+        assert fixture_1["hash_conteudo"] is not None
+
+    def test_fixture_1_has_texto_integral(self, fixture_1):
+        assert len(fixture_1["texto_integral"]) > 10000
+
+    def test_fixture_1_has_sumario(self, fixture_1):
+        assert len(fixture_1["sumario"]) > 100
+
+    def test_fixture_2_parses(self, fixture_2):
+        assert fixture_2 is not None
+        assert fixture_2["processo"] == "120/25.9JDLSB-A.E1.S1"
+        assert fixture_2["relator"] == "Jorge Raposo"
+
+    def test_fixture_2_has_texto_integral(self, fixture_2):
+        assert len(fixture_2["texto_integral"]) > 10000
+
+    def test_fixture_3_parses(self, fixture_3):
+        assert fixture_3 is not None
+        assert fixture_3["processo"] == "2041/24.3JAPRT.P1.S1"
+        assert len(fixture_3["descritores"]) >= 10
+
+    def test_fixture_3_has_texto_integral(self, fixture_3):
+        assert len(fixture_3["texto_integral"]) > 10000
+
+    def test_all_fixtures_have_required_fields(self, fixture_1, fixture_2, fixture_3):
+        for fix in [fixture_1, fixture_2, fixture_3]:
+            assert fix["tribunal"]
+            assert fix["processo"]
+            assert fix["data_sessao"]
+            assert fix["relator"]
+            assert fix["hash_conteudo"]
+            assert fix["descritores"]
+
+
 class TestAcordaoParser:
     """Tests for the full acordao parser."""
 
     def test_parse_simple_html(self):
-        from parsers.acordao_parser import parse_acordao
-
         html = """
-        <html><body>
+        <html><head><meta charset="utf-8"></head><body>
         <table>
             <tr><td><b>Processo:</b></td><td>08A1234</td></tr>
             <tr><td><b>Relator:</b></td><td>JOÃO DA SILVA</td></tr>
@@ -138,8 +202,6 @@ Homicídio</td></tr>
         assert result["hash_conteudo"] is not None
 
     def test_parse_missing_processo_returns_none(self):
-        from parsers.acordao_parser import parse_acordao
-
         html = b"""
         <html><body>
         <table>

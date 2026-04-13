@@ -15,6 +15,7 @@ venv/
 *.egg
 
 # Scrapy
+crawler/.scrapy/
 crawler/httpcache/
 crawler/output/
 *.log

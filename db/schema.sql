@@ -24,11 +24,16 @@ CREATE TABLE public.acordaos (
     seccao          VARCHAR(100),
     n_convencional  VARCHAR(100),
     n_documento     VARCHAR(200),
-    privacidade     SMALLINT DEFAULT 1,
+    privacidade     TEXT,
 
     -- Campos de texto
     sumario         TEXT,
     texto_integral  TEXT,
+
+    -- Campos de referência legal
+    legislacao_nacional      TEXT,
+    jurisprudencia_nacional  TEXT,
+    legislacao_comunitaria   TEXT,
 
     -- Metadados de scraping
     url_original    VARCHAR(500) NOT NULL UNIQUE,
