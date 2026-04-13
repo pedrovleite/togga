@@ -122,7 +122,7 @@ export default function ProPage() {
                 </thead>
                 <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
                   {[
-                    ["Pesquisas por dia", "10", "Ilimitadas"],
+                    ["Pesquisas por dia", "3", "Ilimitadas"],
                     ["Texto integral", "Sim", "Sim"],
                     ["Download PDF", "Sim", "Sim"],
                     ["Alertas de jurisprudência", "—", "Sim"],
@@ -176,7 +176,7 @@ export default function ProPage() {
 
             {!user && (
               <p className="mt-6 text-xs text-neutral-400">
-                <Link href="/auth/register" className="underline">Crie uma conta grátis</Link> para começar com 10 pesquisas por dia.
+                <Link href="/auth/register" className="underline">Crie uma conta grátis</Link> para começar com 3 pesquisas por dia.
               </p>
             )}
           </>

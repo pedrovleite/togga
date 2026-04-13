@@ -4,7 +4,7 @@ import asyncpg
 import redis.asyncio as aioredis
 from fastapi import Cookie, Depends, HTTPException, Request
 
-DAILY_SEARCH_LIMIT = 10
+DAILY_SEARCH_LIMIT = 3
 from meilisearch import Client as MeiliClient
 
 

@@ -5,6 +5,7 @@ import { api, type AcordaoDetail } from "../../lib/api";
 import { formatJuridicalText, formatSumario } from "../../lib/format-text";
 import { DescritorBadge } from "../../components/descritor-badge";
 import { DownloadPdf } from "../../components/download-pdf";
+import { CiteButton } from "../../components/cite-button";
 
 export async function generateMetadata({
   params,
@@ -92,6 +93,7 @@ export default async function AcordaoPage({
           )}
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
+          <CiteButton acordao={acordao} />
           <DownloadPdf acordao={acordao} />
           {acordao.url_original && (
             <a
