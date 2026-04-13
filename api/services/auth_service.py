@@ -1,5 +1,5 @@
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 
 import asyncpg
 from passlib.context import CryptContext
@@ -24,7 +24,7 @@ async def create_session(
 ) -> str:
     """Create a new session token for a user, replacing any existing session."""
     token = secrets.token_urlsafe(48)
-    expiry = datetime.now(timezone.utc) + timedelta(days=expiry_days)
+    expiry = datetime.utcnow() + timedelta(days=expiry_days)
 
     await db.execute(
         """
