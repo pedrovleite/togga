@@ -45,6 +45,12 @@ export default function RootLayout({
                 >
                   Tribunais
                 </Link>
+                <Link
+                  href="/historico"
+                  className="text-neutral-600 hover:text-foreground dark:text-neutral-400"
+                >
+                  Histórico
+                </Link>
               </nav>
             </div>
             <UserMenu />

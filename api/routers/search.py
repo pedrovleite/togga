@@ -6,7 +6,9 @@ import asyncpg
 from fastapi import APIRouter, Depends, Query
 from meilisearch import Client as MeiliClient
 
-from dependencies import get_db, get_meili, check_search_rate_limit
+import json
+
+from dependencies import get_current_user, get_db, get_meili, check_search_rate_limit, require_auth
 from models.acordao import AcordaoSummary, SearchFacets, SearchResponse
 from services.search_service import search_acordaos
 
@@ -30,28 +32,54 @@ async def search(
     match: str = "any",
     meili: MeiliClient = Depends(get_meili),
     db: asyncpg.Pool = Depends(get_db),
+    user: dict | None = Depends(get_current_user),
     _rate: None = Depends(check_search_rate_limit),
 ) -> SearchResponse:
     """Search acordaos via Meilisearch, with fallback to PostgreSQL for processo numbers."""
 
     # If query looks like a processo number, use PostgreSQL search
     if PROCESSO_PATTERN.search(q):
-        return await _search_by_processo(db, q, page, per_page)
+        result = await _search_by_processo(db, q, page, per_page)
+    else:
+        result = await search_acordaos(
+            meili=meili,
+            q=q,
+            tribunal=tribunal,
+            area_tematica=area_tematica,
+            relator=relator,
+            meio_processual=meio_processual,
+            data_de=data_de,
+            data_ate=data_ate,
+            page=page,
+            per_page=per_page,
+            sort=sort,
+            match=match,
+        )
 
-    return await search_acordaos(
-        meili=meili,
-        q=q,
-        tribunal=tribunal,
-        area_tematica=area_tematica,
-        relator=relator,
-        meio_processual=meio_processual,
-        data_de=data_de,
-        data_ate=data_ate,
-        page=page,
-        per_page=per_page,
-        sort=sort,
-        match=match,
-    )
+    # Save to history (authenticated users, first page only)
+    if user and page == 1:
+        filtros = {}
+        if tribunal:
+            filtros["tribunal"] = tribunal
+        if sort != "relevance":
+            filtros["sort"] = sort
+        if match != "any":
+            filtros["match"] = match
+        try:
+            await db.execute(
+                """
+                INSERT INTO app.historico_pesquisas (user_id, query, filtros, total_resultados)
+                VALUES ($1, $2, $3, $4)
+                """,
+                user["id"],
+                q,
+                json.dumps(filtros),
+                result.total,
+            )
+        except Exception:
+            pass  # Don't fail the search if history insert fails
+
+    return result
 
 
 async def _search_by_processo(
@@ -112,4 +140,61 @@ async def _search_by_processo(
         query=q,
         facets=SearchFacets(tribunais={}, areas={}),
         results=results,
+    )
+
+
+@router.get("/search/history")
+async def search_history(
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    user: dict = Depends(require_auth),
+    db: asyncpg.Pool = Depends(get_db),
+) -> list[dict]:
+    """Return the authenticated user's search history."""
+    rows = await db.fetch(
+        """
+        SELECT id, query, filtros, total_resultados, criado_em
+        FROM app.historico_pesquisas
+        WHERE user_id = $1
+        ORDER BY criado_em DESC
+        LIMIT $2
+        """,
+        user["id"],
+        limit,
+    )
+
+    return [
+        {
+            "id": row["id"],
+            "query": row["query"],
+            "filtros": json.loads(row["filtros"]) if row["filtros"] else {},
+            "total_resultados": row["total_resultados"],
+            "criado_em": row["criado_em"].isoformat() if row["criado_em"] else None,
+        }
+        for row in rows
+    ]
+
+
+@router.delete("/search/history/{entry_id}", status_code=204)
+async def delete_history_entry(
+    entry_id: int,
+    user: dict = Depends(require_auth),
+    db: asyncpg.Pool = Depends(get_db),
+) -> None:
+    """Delete a single search history entry."""
+    await db.execute(
+        "DELETE FROM app.historico_pesquisas WHERE id = $1 AND user_id = $2",
+        entry_id,
+        user["id"],
+    )
+
+
+@router.delete("/search/history", status_code=204)
+async def clear_history(
+    user: dict = Depends(require_auth),
+    db: asyncpg.Pool = Depends(get_db),
+) -> None:
+    """Clear all search history for the authenticated user."""
+    await db.execute(
+        "DELETE FROM app.historico_pesquisas WHERE user_id = $1",
+        user["id"],
     )
