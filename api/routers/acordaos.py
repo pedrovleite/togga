@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from constants import TRIBUNAL_NOMES
 from dependencies import get_db
 from models.acordao import AcordaoDetail
-from services.acordao_service import get_acordao
+from services.acordao_service import get_acordao, get_citacoes_cruzadas
 
 router = APIRouter()
 
@@ -21,3 +21,12 @@ async def get_acordao_detail(
         raise HTTPException(status_code=404, detail="Acórdão não encontrado")
 
     return acordao
+
+
+@router.get("/{acordao_id}/citacoes")
+async def get_citacoes(
+    acordao_id: int,
+    db: asyncpg.Pool = Depends(get_db),
+) -> list[dict]:
+    """Return acordaos cited in this acordao's text."""
+    return await get_citacoes_cruzadas(db, acordao_id)

@@ -46,6 +46,12 @@ export default function RootLayout({
                   Tribunais
                 </Link>
                 <Link
+                  href="/estatisticas"
+                  className="text-neutral-600 hover:text-foreground dark:text-neutral-400"
+                >
+                  Estatísticas
+                </Link>
+                <Link
                   href="/colecoes"
                   className="text-neutral-600 hover:text-foreground dark:text-neutral-400"
                 >

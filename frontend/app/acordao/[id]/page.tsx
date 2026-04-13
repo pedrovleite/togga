@@ -8,6 +8,7 @@ import { DownloadPdf } from "../../components/download-pdf";
 import { CiteButton } from "../../components/cite-button";
 import { NoteEditor } from "../../components/note-editor";
 import { SaveToCollection } from "../../components/save-to-collection";
+import { CitacoesCruzadas } from "../../components/citacoes-cruzadas";
 
 export async function generateMetadata({
   params,
@@ -239,6 +240,9 @@ export default async function AcordaoPage({
           </p>
         </section>
       )}
+
+      {/* Citações cruzadas */}
+      <CitacoesCruzadas acordaoId={id} />
 
       {/* Back link */}
       <div className="mt-12 border-t border-neutral-200 pt-6 dark:border-neutral-800">

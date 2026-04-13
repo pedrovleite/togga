@@ -1,7 +1,11 @@
+import re
+
 import asyncpg
 
 from models.acordao import AcordaoDetail, AcordaoSummary
 from constants import TRIBUNAL_NOMES
+
+PROCESSO_REF_PATTERN = re.compile(r'(\d+/\d+\.\d[A-Z0-9]+(?:\.[A-Z0-9]+)*)')
 
 
 async def get_acordao(db: asyncpg.Pool, acordao_id: int) -> AcordaoDetail | None:
@@ -103,4 +107,51 @@ async def get_acordaos_recentes(
             highlights={},
         )
         for row in rows
+    ]
+
+
+async def get_citacoes_cruzadas(
+    db: asyncpg.Pool,
+    acordao_id: int,
+) -> list[dict]:
+    """Find acordaos cited in this acordao's text, and acordaos that cite this one."""
+    # Get the current acordao's processo and text
+    row = await db.fetchrow(
+        "SELECT processo, texto_integral, sumario FROM acordaos WHERE id = $1",
+        acordao_id,
+    )
+    if not row:
+        return []
+
+    processo_atual = row["processo"]
+    texto = (row["texto_integral"] or "") + "\n" + (row["sumario"] or "")
+
+    # Extract processo references from text
+    refs = set(PROCESSO_REF_PATTERN.findall(texto))
+    refs.discard(processo_atual)  # Remove self-reference
+
+    if not refs:
+        return []
+
+    # Find matching acordaos in the DB
+    rows = await db.fetch(
+        """
+        SELECT id, processo, tribunal, data_sessao, relator
+        FROM acordaos
+        WHERE processo = ANY($1::text[])
+        ORDER BY data_sessao DESC NULLS LAST
+        LIMIT 20
+        """,
+        list(refs),
+    )
+
+    return [
+        {
+            "id": r["id"],
+            "processo": r["processo"],
+            "tribunal": r["tribunal"],
+            "data_sessao": str(r["data_sessao"]) if r["data_sessao"] else None,
+            "relator": r["relator"],
+        }
+        for r in rows
     ]

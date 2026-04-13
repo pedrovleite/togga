@@ -8,7 +8,7 @@ from meilisearch import Client as MeiliClient
 
 import json
 
-from dependencies import get_current_user, get_db, get_meili, check_search_rate_limit, require_auth
+from dependencies import get_current_user, get_db, get_meili, get_redis, check_search_rate_limit, require_auth
 from models.acordao import AcordaoSummary, SearchFacets, SearchResponse
 from services.search_service import search_acordaos
 
@@ -32,6 +32,7 @@ async def search(
     match: str = "any",
     meili: MeiliClient = Depends(get_meili),
     db: asyncpg.Pool = Depends(get_db),
+    redis=Depends(get_redis),
     user: dict | None = Depends(get_current_user),
     _rate: None = Depends(check_search_rate_limit),
 ) -> SearchResponse:
@@ -54,6 +55,7 @@ async def search(
             per_page=per_page,
             sort=sort,
             match=match,
+            redis_client=redis,
         )
 
     # Save to history (authenticated users, first page only)
