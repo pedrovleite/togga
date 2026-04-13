@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import Link from "next/link";
+import { UserMenu } from "./components/user-menu";
 import "./globals.css";
 
 const inter = Inter({
@@ -46,20 +47,7 @@ export default function RootLayout({
                 </Link>
               </nav>
             </div>
-            <div className="flex items-center gap-3">
-              <Link
-                href="/auth/login"
-                className="text-sm text-neutral-600 hover:text-foreground dark:text-neutral-400"
-              >
-                Entrar
-              </Link>
-              <Link
-                href="/pro"
-                className="rounded-md bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-neutral-700 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
-              >
-                Pro
-              </Link>
-            </div>
+            <UserMenu />
           </div>
         </header>
 

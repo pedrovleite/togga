@@ -6,7 +6,7 @@ import asyncpg
 from fastapi import APIRouter, Depends, Query
 from meilisearch import Client as MeiliClient
 
-from dependencies import get_db, get_meili
+from dependencies import get_db, get_meili, check_search_rate_limit
 from models.acordao import AcordaoSummary, SearchFacets, SearchResponse
 from services.search_service import search_acordaos
 
@@ -30,6 +30,7 @@ async def search(
     match: str = "any",
     meili: MeiliClient = Depends(get_meili),
     db: asyncpg.Pool = Depends(get_db),
+    _rate: None = Depends(check_search_rate_limit),
 ) -> SearchResponse:
     """Search acordaos via Meilisearch, with fallback to PostgreSQL for processo numbers."""
 
