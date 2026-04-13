@@ -1,10 +1,14 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import type { AcordaoDetail } from "../lib/api";
 
 export function DownloadPdf({ acordao }: { acordao: AcordaoDetail }) {
+  const [justify, setJustify] = useState(false);
+  const [open, setOpen] = useState(false);
+
   const generate = useCallback(async () => {
+    setOpen(false);
     const { jsPDF } = await import("jspdf");
     const doc = new jsPDF({ unit: "mm", format: "a4" });
 
@@ -32,11 +36,38 @@ export function DownloadPdf({ acordao }: { acordao: AcordaoDetail }) {
     ) {
       doc.setFontSize(size);
       doc.setFont("helvetica", style);
-      const lines = doc.splitTextToSize(text, contentWidth);
+      const lines: string[] = doc.splitTextToSize(text, contentWidth);
       const lineHeight = (size * spacing) / doc.internal.scaleFactor;
-      for (const line of lines) {
+
+      for (let li = 0; li < lines.length; li++) {
+        const line = lines[li];
         checkPage(lineHeight);
-        doc.text(line, marginLeft, y);
+
+        const isLastLine = li === lines.length - 1;
+
+        if (justify && !isLastLine && line.trim().length > 0) {
+          // Justify: distribute words across contentWidth
+          const words = line.split(/\s+/).filter(Boolean);
+          if (words.length > 1) {
+            const totalTextWidth = words.reduce(
+              (sum, w) => sum + doc.getTextWidth(w),
+              0,
+            );
+            const totalSpace = contentWidth - totalTextWidth;
+            const spacePerGap = totalSpace / (words.length - 1);
+
+            let x = marginLeft;
+            for (let wi = 0; wi < words.length; wi++) {
+              doc.text(words[wi], x, y);
+              x += doc.getTextWidth(words[wi]) + spacePerGap;
+            }
+          } else {
+            doc.text(line, marginLeft, y);
+          }
+        } else {
+          doc.text(line, marginLeft, y);
+        }
+
         y += lineHeight;
       }
     }
@@ -118,7 +149,6 @@ export function DownloadPdf({ acordao }: { acordao: AcordaoDetail }) {
       addSeparator();
       addText("SUMÁRIO", 9, "bold");
       y += 2;
-      // Clean up excessive newlines
       const cleanSumario = acordao.sumario
         .replace(/\r\n/g, "\n")
         .replace(/\n{3,}/g, "\n\n")
@@ -136,7 +166,6 @@ export function DownloadPdf({ acordao }: { acordao: AcordaoDetail }) {
         .replace(/\n{3,}/g, "\n\n")
         .trim();
 
-      // Split by paragraphs for better formatting
       const paragraphs = cleanTexto.split(/\n\n+/);
       for (const para of paragraphs) {
         const trimmed = para.replace(/\n/g, " ").replace(/\s+/g, " ").trim();
@@ -163,30 +192,65 @@ export function DownloadPdf({ acordao }: { acordao: AcordaoDetail }) {
       doc.text(`Fonte: ${acordao.url_original}`, marginLeft, y);
     }
 
-    // Save
     const filename = `${acordao.tribunal}_${acordao.processo.replace(/\//g, "-")}.pdf`;
     doc.save(filename);
-  }, [acordao]);
+  }, [acordao, justify]);
 
   return (
-    <button
-      onClick={generate}
-      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-700 shadow-sm transition hover:bg-neutral-50 hover:border-neutral-400 dark:border-neutral-600 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
-    >
-      <svg
-        className="h-4 w-4"
-        fill="none"
-        stroke="currentColor"
-        viewBox="0 0 24 24"
+    <div className="relative">
+      <button
+        onClick={() => setOpen(!open)}
+        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-700 shadow-sm transition hover:bg-neutral-50 hover:border-neutral-400 dark:border-neutral-600 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
       >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth={2}
-          d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-        />
-      </svg>
-      Descarregar PDF
-    </button>
+        <svg
+          className="h-4 w-4"
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth={2}
+            d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+          />
+        </svg>
+        Descarregar PDF
+      </button>
+
+      {open && (
+        <div className="fixed inset-x-4 top-auto z-50 mt-2 rounded-xl border border-neutral-200 bg-white p-4 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:w-64 dark:border-neutral-700 dark:bg-neutral-900">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-400">
+            Opções do PDF
+          </h3>
+
+          <label className="mt-3 flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={justify}
+              onChange={(e) => setJustify(e.target.checked)}
+              className="h-4 w-4 rounded border-neutral-300 accent-neutral-900 dark:accent-white"
+            />
+            <span className="text-sm text-neutral-700 dark:text-neutral-300">
+              Texto justificado
+            </span>
+          </label>
+
+          <button
+            onClick={generate}
+            className="mt-4 w-full rounded-lg bg-neutral-900 py-2 text-sm font-medium text-white transition hover:bg-neutral-700 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
+          >
+            Descarregar
+          </button>
+
+          <button
+            onClick={() => setOpen(false)}
+            className="mt-2 w-full text-center text-xs text-neutral-400 hover:text-neutral-600"
+          >
+            Fechar
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
