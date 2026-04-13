@@ -6,6 +6,7 @@ import { formatJuridicalText, formatSumario } from "../../lib/format-text";
 import { DescritorBadge } from "../../components/descritor-badge";
 import { DownloadPdf } from "../../components/download-pdf";
 import { CiteButton } from "../../components/cite-button";
+import { NoteEditor } from "../../components/note-editor";
 
 export async function generateMetadata({
   params,
@@ -159,6 +160,9 @@ export default async function AcordaoPage({
           ))}
         </section>
       )}
+
+      {/* Nota privada */}
+      <NoteEditor acordaoId={id} />
 
       {/* Sumário */}
       {acordao.sumario && (
