@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { api, type AcordaoDetail } from "../../lib/api";
 import { formatJuridicalText, formatSumario } from "../../lib/format-text";
 import { DescritorBadge } from "../../components/descritor-badge";
+import { DownloadDocx } from "../../components/download-docx";
 import { DownloadPdf } from "../../components/download-pdf";
 import { CiteButton } from "../../components/cite-button";
 import { NoteEditor } from "../../components/note-editor";
@@ -99,6 +100,7 @@ export default async function AcordaoPage({
           <SaveToCollection acordaoId={id} />
           <CiteButton acordao={acordao} />
           <DownloadPdf acordao={acordao} />
+          <DownloadDocx acordao={acordao} />
           {acordao.url_original && (
             <a
               href={acordao.url_original}
