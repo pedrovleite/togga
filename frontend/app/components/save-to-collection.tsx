@@ -65,15 +65,17 @@ export function SaveToCollection({ acordaoId }: { acordaoId: string }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ nome: newName.trim() }),
+        body: JSON.stringify({ nome: newName.trim().slice(0, 200) }),
       });
       if (res.ok) {
         const col = await res.json();
         setNewName("");
         await addTo(col.id);
+      } else {
+        setMessage("Erro ao criar");
       }
     } catch {
-      setMessage("Erro ao criar");
+      setMessage("Erro de ligação");
     } finally {
       setLoading(false);
     }
@@ -135,6 +137,7 @@ export function SaveToCollection({ acordaoId }: { acordaoId: string }) {
               onChange={(e) => setNewName(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && createAndAdd()}
               placeholder="Nome da nova coleção..."
+              maxLength={200}
               className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-sm outline-none focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-800"
             />
             <button
