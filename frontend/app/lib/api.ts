@@ -1,4 +1,7 @@
+// Server components: call API directly
+// Client components: use /api prefix (proxied by Next.js rewrites)
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+export const CLIENT_API_URL = "/api";
 
 export async function api<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${API_URL}${path}`, {
