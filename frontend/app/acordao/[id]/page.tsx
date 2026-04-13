@@ -7,6 +7,7 @@ import { DescritorBadge } from "../../components/descritor-badge";
 import { DownloadPdf } from "../../components/download-pdf";
 import { CiteButton } from "../../components/cite-button";
 import { NoteEditor } from "../../components/note-editor";
+import { SaveToCollection } from "../../components/save-to-collection";
 
 export async function generateMetadata({
   params,
@@ -94,6 +95,7 @@ export default async function AcordaoPage({
           )}
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
+          <SaveToCollection acordaoId={id} />
           <CiteButton acordao={acordao} />
           <DownloadPdf acordao={acordao} />
           {acordao.url_original && (

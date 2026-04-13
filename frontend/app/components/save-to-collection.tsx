@@ -1,0 +1,159 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+
+interface Collection {
+  id: number;
+  nome: string;
+  total: number;
+}
+
+export function SaveToCollection({ acordaoId }: { acordaoId: string }) {
+  const [open, setOpen] = useState(false);
+  const [collections, setCollections] = useState<Collection[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [authenticated, setAuthenticated] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [message, setMessage] = useState("");
+
+  const loadCollections = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_URL}/pro/collections`, {
+        credentials: "include",
+      });
+      if (res.status === 401) {
+        setAuthenticated(false);
+        return;
+      }
+      setAuthenticated(true);
+      if (res.ok) {
+        setCollections(await res.json());
+      }
+    } catch {
+      // silent
+    }
+  }, []);
+
+  useEffect(() => {
+    if (open) loadCollections();
+  }, [open, loadCollections]);
+
+  async function addTo(collectionId: number) {
+    setLoading(true);
+    try {
+      await fetch(
+        `${API_URL}/pro/collections/${collectionId}/acordaos/${acordaoId}`,
+        { method: "POST", credentials: "include" },
+      );
+      setMessage("Adicionado!");
+      setTimeout(() => { setMessage(""); setOpen(false); }, 1000);
+      loadCollections();
+    } catch {
+      setMessage("Erro");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function createAndAdd() {
+    if (!newName.trim()) return;
+    setLoading(true);
+    try {
+      const res = await fetch(`${API_URL}/pro/collections`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ nome: newName.trim() }),
+      });
+      if (res.ok) {
+        const col = await res.json();
+        setNewName("");
+        await addTo(col.id);
+      }
+    } catch {
+      setMessage("Erro ao criar");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // Check auth on mount
+  useEffect(() => {
+    fetch(`${API_URL}/auth/me`, { credentials: "include" })
+      .then((r) => setAuthenticated(r.ok))
+      .catch(() => null);
+  }, []);
+
+  if (!authenticated) return null;
+
+  return (
+    <div className="relative">
+      <button
+        onClick={() => setOpen(!open)}
+        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-700 shadow-sm transition hover:bg-neutral-50 hover:border-neutral-400 dark:border-neutral-600 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
+      >
+        <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
+        </svg>
+        Guardar
+      </button>
+
+      {open && (
+        <div className="fixed inset-x-4 top-auto z-50 mt-2 max-w-sm rounded-xl border border-neutral-200 bg-white p-4 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:w-72 dark:border-neutral-700 dark:bg-neutral-900">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-400">
+            Guardar em coleção
+          </h3>
+
+          {message && (
+            <p className="mt-2 text-xs font-medium text-green-600">{message}</p>
+          )}
+
+          {collections.length > 0 && (
+            <div className="mt-3 max-h-40 space-y-1 overflow-y-auto">
+              {collections.map((c) => (
+                <button
+                  key={c.id}
+                  onClick={() => addTo(c.id)}
+                  disabled={loading}
+                  className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition hover:bg-neutral-50 disabled:opacity-50 dark:hover:bg-neutral-800"
+                >
+                  <span className="truncate">{c.nome}</span>
+                  <span className="ml-2 shrink-0 text-xs text-neutral-400">
+                    {c.total}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="mt-3 flex gap-2">
+            <input
+              type="text"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && createAndAdd()}
+              placeholder="Nova coleção..."
+              className="flex-1 rounded-lg border border-neutral-200 px-3 py-1.5 text-sm outline-none focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-800"
+            />
+            <button
+              onClick={createAndAdd}
+              disabled={loading || !newName.trim()}
+              className="rounded-lg bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-neutral-700 disabled:opacity-50 dark:bg-white dark:text-neutral-900"
+            >
+              Criar
+            </button>
+          </div>
+
+          <button
+            onClick={() => setOpen(false)}
+            className="mt-3 w-full text-center text-xs text-neutral-400 hover:text-neutral-600"
+          >
+            Fechar
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
