@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from config import settings
 from db.connection import create_pool, close_pool
 from db.redis import create_redis, close_redis
-from routers import auth, search, acordaos, tribunais, descritores, payments, stats
+from routers import auth, search, acordaos, tribunais, descritores, relatores, payments, stats
 from routers.pro import saved, notes, collections
 
 
@@ -53,6 +53,7 @@ app.include_router(search.router, prefix="", tags=["search"])
 app.include_router(acordaos.router, prefix="/acordaos", tags=["acordaos"])
 app.include_router(tribunais.router, prefix="/tribunais", tags=["tribunais"])
 app.include_router(descritores.router, prefix="/descritores", tags=["descritores"])
+app.include_router(relatores.router, prefix="/relatores", tags=["relatores"])
 app.include_router(payments.router, prefix="/payments", tags=["payments"])
 app.include_router(stats.router, prefix="/stats", tags=["stats"])
 app.include_router(saved.router, prefix="/pro/saved", tags=["pro"])

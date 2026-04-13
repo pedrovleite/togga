@@ -37,6 +37,15 @@ async def get_stats(db: asyncpg.Pool = Depends(get_db)) -> dict:
             """
         )
 
+        por_tribunal = await conn.fetch(
+            """
+            SELECT tribunal, COUNT(*) AS total
+            FROM acordaos
+            GROUP BY tribunal
+            ORDER BY total DESC
+            """
+        )
+
     return {
         "total_acordaos": total_acordaos or 0,
         "total_tribunais": total_tribunais or 0,
@@ -46,5 +55,9 @@ async def get_stats(db: asyncpg.Pool = Depends(get_db)) -> dict:
         "acordaos_por_ano": [
             {"ano": row["ano"], "total": row["total"]}
             for row in acordaos_por_ano
+        ],
+        "por_tribunal": [
+            {"tribunal": row["tribunal"], "total": row["total"]}
+            for row in por_tribunal
         ],
     }
