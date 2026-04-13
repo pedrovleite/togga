@@ -13,7 +13,7 @@ export default function ProPage() {
           <div className="flex items-baseline justify-between">
             <h2 className="text-lg font-semibold">Plano Pro</h2>
             <p className="text-2xl font-bold">
-              9,99
+              2
               <span className="text-sm font-normal text-neutral-500">
                 /mês
               </span>
