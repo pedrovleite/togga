@@ -11,6 +11,21 @@ export async function api<T>(path: string, options?: RequestInit): Promise<T> {
   return res.json();
 }
 
+/**
+ * Server-side API call that forwards the browser's cookies.
+ * Use in server components that need authenticated context.
+ */
+export async function apiWithCookies<T>(path: string, cookieHeader: string): Promise<T> {
+  const res = await fetch(`${API_URL}${path}`, {
+    cache: "no-store",
+    headers: { Cookie: cookieHeader },
+  });
+  if (!res.ok) {
+    throw new Error(`API error: ${res.status} ${res.statusText}`);
+  }
+  return res.json();
+}
+
 // Types
 
 export interface Stats {

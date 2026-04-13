@@ -1,6 +1,7 @@
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { Suspense } from "react";
-import { api, type SearchResponse } from "../lib/api";
+import { apiWithCookies, type SearchResponse } from "../lib/api";
 import { SearchBar } from "../components/search-bar";
 import { DescritorBadge } from "../components/descritor-badge";
 import { Pagination } from "../components/pagination";
@@ -35,6 +36,9 @@ export default async function SearchPage({
 
   let data: SearchResponse | null = null;
   try {
+    const cookieStore = await cookies();
+    const cookieHeader = cookieStore.toString();
+
     const qs = new URLSearchParams();
     qs.set("q", query);
     qs.set("page", String(page));
@@ -42,7 +46,7 @@ export default async function SearchPage({
     qs.set("sort", sort);
     qs.set("match", match);
     if (tribunal) tribunal.forEach((t) => qs.append("tribunal", t));
-    data = await api<SearchResponse>(`/search?${qs.toString()}`);
+    data = await apiWithCookies<SearchResponse>(`/search?${qs.toString()}`, cookieHeader);
   } catch {
     // API error
   }
