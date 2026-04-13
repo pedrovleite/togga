@@ -74,7 +74,7 @@ export default function ColecoesPage() {
               <div className="min-w-0 flex-1">
                 <Link
                   href={`/colecoes/${c.id}`}
-                  className="text-sm font-medium text-foreground hover:underline"
+                  className="text-sm font-medium text-foreground hover:underline break-all"
                 >
                   {c.nome}
                 </Link>
