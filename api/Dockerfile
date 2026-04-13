@@ -7,6 +7,7 @@ RUN pip install --no-cache-dir -r requirements.txt gunicorn
 
 COPY . .
 
+ENV PYTHONPATH=/app
 EXPOSE 8000
 
 CMD ["gunicorn", "main:app", \

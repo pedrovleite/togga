@@ -24,7 +24,7 @@ class BaseDGSISpider(scrapy.Spider):
     view_id: str = ""
 
     custom_settings = {
-        "DOWNLOAD_DELAY": 1.0,
+        "DOWNLOAD_DELAY": 2.0,
         "CONCURRENT_REQUESTS": 1,
         "RANDOMIZE_DOWNLOAD_DELAY": True,
     }
