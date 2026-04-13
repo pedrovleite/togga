@@ -1,12 +1,11 @@
 /**
  * Format raw DGSI text (sumário or texto integral) into clean HTML.
  *
- * Handles:
- * - Collapse excessive blank lines (3+ → 2)
- * - Detect section headings (I., II., III., "I – Relatório", etc.)
- * - Detect numbered points (1., 2., 1º., a), b))
- * - Clean up footnote markers (standalone numbers on their own line)
- * - Basic paragraph wrapping
+ * The DGSI HTML parser (BeautifulSoup get_text) produces fragmented lines:
+ *   "3\n.\nDas custas"  → should be "3. Das custas"
+ *   "ex\nvi\ndo artigo" → should be "ex vi do artigo"
+ *
+ * This module stitches fragments back together before formatting.
  */
 
 function escapeHtml(text: string): string {
@@ -16,20 +15,125 @@ function escapeHtml(text: string): string {
     .replace(/>/g, "&gt;");
 }
 
-// Roman numeral pattern: I, II, III, IV, V, VI, VII, VIII, IX, X, XI, XII, etc.
 const ROMAN = /^(X{0,3})(IX|IV|V?I{0,3})$/;
 
 function isRomanNumeral(s: string): boolean {
   return ROMAN.test(s.trim().toUpperCase()) && s.trim().length > 0;
 }
 
-// Section heading patterns
-const SECTION_HEADING =
-  /^((?:[IVXLC]+|[0-9]+)\s*[.)\-–—]\s*)(.+)/;
+/**
+ * Stitch fragmented lines back into proper sentences.
+ *
+ * Rules:
+ * 1. A line that is just punctuation (".", ",", ";", ":") → append to previous line
+ * 2. A line that is just a number (1-3 digits) → join with next line(s) to form "3. Das custas"
+ * 3. A very short line (< 4 chars, not a Roman numeral) followed by continuation → join
+ * 4. A line starting with lowercase → continuation of previous line
+ * 5. Lines that are common inline Latin phrases split across lines → join
+ */
+function stitchLines(text: string): string {
+  const lines = text.split("\n");
+  const result: string[] = [];
 
-// Numbered point patterns: "1.", "2.", "1º.", "a)", "b)"
-const NUMBERED_POINT =
-  /^(\d+[º.)]|\d+\.\d+[.)]\s|[a-z]\))\s/i;
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i].trimEnd();
+    const nextLine = i + 1 < lines.length ? lines[i + 1].trimEnd() : "";
+
+    // Empty line → keep as paragraph separator
+    if (line.trim() === "") {
+      result.push("");
+      i++;
+      continue;
+    }
+
+    // Line is just punctuation → append to previous non-empty result
+    if (/^[.,;:)]+$/.test(line.trim())) {
+      if (result.length > 0) {
+        const lastIdx = result.length - 1;
+        result[lastIdx] = result[lastIdx] + line.trim();
+      }
+      i++;
+      continue;
+    }
+
+    // Line is just a number (1-3 digits) — likely "3\n.\nDas custas"
+    if (/^\d{1,3}$/.test(line.trim())) {
+      // Look ahead: is next line just "." or starts with "."?
+      let combined = line.trim();
+      let j = i + 1;
+
+      // Consume following punctuation-only lines
+      while (j < lines.length && /^[.,;:)]+$/.test(lines[j].trim())) {
+        combined += lines[j].trim();
+        j++;
+      }
+
+      // Consume following empty lines
+      while (j < lines.length && lines[j].trim() === "") {
+        j++;
+      }
+
+      // If next non-empty line starts with uppercase (heading text), join
+      if (j < lines.length && lines[j].trim().length > 0) {
+        combined += " " + lines[j].trim();
+        result.push(combined);
+        i = j + 1;
+        continue;
+      }
+
+      // Otherwise just skip the orphan number (footnote marker)
+      i++;
+      continue;
+    }
+
+    // Next line starts with lowercase → continuation of current line
+    // Keep joining as long as subsequent lines also start with lowercase
+    if (
+      nextLine.trim().length > 0 &&
+      /^[a-záàâãéèêíïóôõúüç]/.test(nextLine.trim())
+    ) {
+      let combined = line.trimEnd() + " " + nextLine.trim();
+      let j = i + 2;
+      while (
+        j < lines.length &&
+        lines[j].trim().length > 0 &&
+        /^[a-záàâãéèêíïóôõúüç]/.test(lines[j].trim())
+      ) {
+        combined += " " + lines[j].trim();
+        j++;
+      }
+      result.push(combined);
+      i = j;
+      continue;
+    }
+
+    // Default: keep line as-is
+    result.push(line);
+    i++;
+  }
+
+  return result.join("\n");
+}
+
+/**
+ * Second pass: collapse remaining excessive blank lines and
+ * join lines within a paragraph that were split by HTML elements.
+ */
+function collapseWhitespace(text: string): string {
+  // Collapse 3+ newlines to 2 (paragraph break)
+  let result = text.replace(/\n{3,}/g, "\n\n");
+
+  // Remove trailing whitespace
+  result = result
+    .split("\n")
+    .map((l) => l.trimEnd())
+    .join("\n");
+
+  return result.trim();
+}
+
+const SECTION_HEADING = /^((?:[IVXLC]+|[0-9]+)\s*[.)\-–—]\s*)(.+)/;
 
 export function formatJuridicalText(raw: string | null | undefined): string {
   if (!raw) return "";
@@ -37,32 +141,24 @@ export function formatJuridicalText(raw: string | null | undefined): string {
   // Normalize line endings
   let text = raw.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
 
-  // Collapse 3+ consecutive newlines to 2
-  text = text.replace(/\n{3,}/g, "\n\n");
+  // Phase 1: Stitch fragmented lines
+  text = stitchLines(text);
 
-  // Remove trailing whitespace from lines
-  text = text
-    .split("\n")
-    .map((line) => line.trimEnd())
-    .join("\n");
+  // Phase 2: Collapse whitespace
+  text = collapseWhitespace(text);
 
-  // Remove leading/trailing whitespace
-  text = text.trim();
-
-  // Split into paragraphs (separated by blank lines)
+  // Phase 3: Split into paragraphs and format
   const paragraphs = text.split(/\n\n+/);
-
   const htmlParts: string[] = [];
 
   for (const para of paragraphs) {
     const trimmed = para.trim();
     if (!trimmed) continue;
 
-    const escaped = escapeHtml(trimmed);
-    const singleLine = trimmed.replace(/\n/g, " ").trim();
+    const singleLine = trimmed.replace(/\n/g, " ").replace(/\s+/g, " ").trim();
 
-    // Skip standalone single digits (footnote markers)
-    if (/^\d{1,2}$/.test(singleLine)) continue;
+    // Skip very short orphan content (leftover markers)
+    if (singleLine.length <= 2 && /^[\d.,;:]+$/.test(singleLine)) continue;
 
     // Check if it's a section heading
     const headingMatch = singleLine.match(SECTION_HEADING);
@@ -72,7 +168,6 @@ export function formatJuridicalText(raw: string | null | undefined): string {
       (isRomanNumeral(headingMatch[1].replace(/[.\-–—)\s]/g, "")) ||
         /^\d+[.)]\s/.test(singleLine))
     ) {
-      // Short line with roman numeral or number prefix → heading
       const headingText = escapeHtml(singleLine);
       htmlParts.push(
         `<h3 class="mt-8 mb-3 text-base font-semibold text-neutral-900 dark:text-neutral-100">${headingText}</h3>`,
@@ -80,35 +175,31 @@ export function formatJuridicalText(raw: string | null | undefined): string {
       continue;
     }
 
-    // Check for "Acordam em..." lines (common opening)
-    if (
-      singleLine.length < 100 &&
-      /^Acordam\s/i.test(singleLine)
-    ) {
+    // "Acordam em..." opening
+    if (singleLine.length < 100 && /^Acordam\s/i.test(singleLine)) {
       htmlParts.push(
         `<p class="mb-4 text-center font-medium italic">${escapeHtml(singleLine)}</p>`,
       );
       continue;
     }
 
-    // Regular paragraph — preserve internal newlines as <br>
-    const formatted = escaped.replace(/\n/g, "<br>");
-    htmlParts.push(`<p class="mb-4">${formatted}</p>`);
+    // Regular paragraph
+    const escaped = escapeHtml(singleLine);
+    htmlParts.push(`<p class="mb-4">${escaped}</p>`);
   }
 
   return htmlParts.join("\n");
 }
 
 /**
- * Format sumário text — simpler than texto integral.
- * Handles roman numeral sections and excessive whitespace.
+ * Format sumário text — same stitching but simpler output.
  */
 export function formatSumario(raw: string | null | undefined): string {
   if (!raw) return "";
 
   let text = raw.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-  text = text.replace(/\n{3,}/g, "\n\n");
-  text = text.trim();
+  text = stitchLines(text);
+  text = collapseWhitespace(text);
 
   const paragraphs = text.split(/\n\n+/);
   const htmlParts: string[] = [];
@@ -117,9 +208,10 @@ export function formatSumario(raw: string | null | undefined): string {
     const trimmed = para.trim();
     if (!trimmed) continue;
 
-    const escaped = escapeHtml(trimmed);
-    const formatted = escaped.replace(/\n/g, "<br>");
-    htmlParts.push(`<p class="mb-3">${formatted}</p>`);
+    const singleLine = trimmed.replace(/\n/g, " ").replace(/\s+/g, " ").trim();
+    if (singleLine.length <= 2 && /^[\d.,;:]+$/.test(singleLine)) continue;
+
+    htmlParts.push(`<p class="mb-3">${escapeHtml(singleLine)}</p>`);
   }
 
   return htmlParts.join("\n");
