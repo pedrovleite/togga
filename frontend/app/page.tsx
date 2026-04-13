@@ -1,18 +1,18 @@
-"use client";
+import Link from "next/link";
+import { api, type Stats, type Tribunal } from "./lib/api";
+import { SearchBar } from "./components/search-bar";
 
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+export default async function Home() {
+  let stats: Stats | null = null;
+  let tribunais: Tribunal[] = [];
 
-export default function Home() {
-  const router = useRouter();
-  const [query, setQuery] = useState("");
-
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const q = query.trim();
-    if (q) {
-      router.push(`/search?q=${encodeURIComponent(q)}`);
-    }
+  try {
+    [stats, tribunais] = await Promise.all([
+      api<Stats>("/stats"),
+      api<Tribunal[]>("/tribunais"),
+    ]);
+  } catch {
+    // API might not be running
   }
 
   return (
@@ -23,47 +23,51 @@ export default function Home() {
           Jurisprudencia portuguesa, finalmente legivel
         </p>
 
-        <form onSubmit={handleSubmit} className="mt-8">
-          <div className="relative">
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Pesquisar acordaos, descritores, processos..."
-              className="w-full rounded-xl border border-neutral-300 bg-white px-5 py-3.5 text-base shadow-sm outline-none transition placeholder:text-neutral-400 focus:border-neutral-500 focus:ring-2 focus:ring-neutral-200 dark:border-neutral-700 dark:bg-neutral-900 dark:placeholder:text-neutral-500 dark:focus:border-neutral-500 dark:focus:ring-neutral-800"
-              autoFocus
-            />
-            <button
-              type="submit"
-              className="absolute top-1/2 right-3 -translate-y-1/2 rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-neutral-700 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
-            >
-              Pesquisar
-            </button>
-          </div>
-        </form>
-
-        <div className="mt-12 flex items-center justify-center gap-8 text-sm text-neutral-500">
-          <div>
-            <span className="block text-2xl font-semibold text-foreground">
-              --
-            </span>
-            Acordaos
-          </div>
-          <div className="h-8 w-px bg-neutral-200 dark:bg-neutral-700" />
-          <div>
-            <span className="block text-2xl font-semibold text-foreground">
-              --
-            </span>
-            Tribunais
-          </div>
-          <div className="h-8 w-px bg-neutral-200 dark:bg-neutral-700" />
-          <div>
-            <span className="block text-2xl font-semibold text-foreground">
-              --
-            </span>
-            Descritores
-          </div>
+        <div className="mt-8">
+          <SearchBar />
         </div>
+
+        {stats && (
+          <div className="mt-12 flex items-center justify-center gap-8 text-sm text-neutral-500">
+            <div>
+              <span className="block text-2xl font-semibold text-foreground">
+                {stats.total_acordaos.toLocaleString("pt-PT")}
+              </span>
+              Acordaos
+            </div>
+            <div className="h-8 w-px bg-neutral-200 dark:bg-neutral-700" />
+            <div>
+              <span className="block text-2xl font-semibold text-foreground">
+                {stats.total_tribunais}
+              </span>
+              Tribunais
+            </div>
+            <div className="h-8 w-px bg-neutral-200 dark:bg-neutral-700" />
+            <div>
+              <span className="block text-2xl font-semibold text-foreground">
+                {stats.total_descritores.toLocaleString("pt-PT")}
+              </span>
+              Descritores
+            </div>
+          </div>
+        )}
+
+        {tribunais.length > 0 && (
+          <div className="mt-10 flex flex-wrap items-center justify-center gap-2">
+            {tribunais.map((t) => (
+              <Link
+                key={t.codigo}
+                href={`/tribunal/${t.codigo.toLowerCase()}`}
+                className="rounded-full border border-neutral-200 px-3 py-1 text-xs font-medium text-neutral-600 transition hover:border-neutral-400 hover:text-foreground dark:border-neutral-700 dark:text-neutral-400 dark:hover:border-neutral-500"
+              >
+                {t.codigo}
+                <span className="ml-1 text-neutral-400">
+                  {t.total_acordaos.toLocaleString("pt-PT")}
+                </span>
+              </Link>
+            ))}
+          </div>
+        )}
 
         <p className="mt-8 text-xs text-neutral-400">
           Experimente: responsabilidade civil, divorcio, contrato de trabalho
