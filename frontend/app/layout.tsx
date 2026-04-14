@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import Link from "next/link";
+import { ThemeToggle } from "./components/theme-toggle";
+import { UserMenu } from "./components/user-menu";
 import "./globals.css";
 
 const inter = Inter({
@@ -9,9 +11,9 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Togga — Jurisprudencia Portuguesa",
+  title: "Togga — Jurisprudência Portuguesa",
   description:
-    "Pesquisa de jurisprudencia portuguesa. Acordaos dos tribunais superiores, finalmente legiveis.",
+    "Pesquisa de jurisprudência portuguesa. Acórdãos dos tribunais superiores, finalmente legíveis.",
 };
 
 export default function RootLayout({
@@ -20,7 +22,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="pt-PT" className={`${inter.variable} h-full antialiased`}>
+    <html lang="pt-PT" className={`${inter.variable} h-full antialiased`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: `try{if(localStorage.theme==="dark"||(!localStorage.theme&&matchMedia("(prefers-color-scheme:dark)").matches))document.documentElement.classList.add("dark")}catch(e){}` }} />
+      </head>
       <body className="min-h-full flex flex-col bg-background text-foreground">
         <header className="border-b border-neutral-200 dark:border-neutral-800">
           <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4">
@@ -39,26 +44,40 @@ export default function RootLayout({
                   Pesquisar
                 </Link>
                 <Link
-                  href="/tribunal/stj"
+                  href="/tribunais"
                   className="text-neutral-600 hover:text-foreground dark:text-neutral-400"
                 >
                   Tribunais
                 </Link>
+                <Link
+                  href="/estatisticas"
+                  className="text-neutral-600 hover:text-foreground dark:text-neutral-400"
+                >
+                  Estatísticas
+                </Link>
+                <Link
+                  href="/faqs"
+                  className="text-neutral-600 hover:text-foreground dark:text-neutral-400"
+                >
+                  FAQs
+                </Link>
+                <Link
+                  href="/colecoes"
+                  className="text-neutral-600 hover:text-foreground dark:text-neutral-400"
+                >
+                  Coleções
+                </Link>
+                <Link
+                  href="/historico"
+                  className="text-neutral-600 hover:text-foreground dark:text-neutral-400"
+                >
+                  Histórico
+                </Link>
               </nav>
             </div>
-            <div className="flex items-center gap-3">
-              <Link
-                href="/auth/login"
-                className="text-sm text-neutral-600 hover:text-foreground dark:text-neutral-400"
-              >
-                Entrar
-              </Link>
-              <Link
-                href="/pro"
-                className="rounded-md bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-neutral-700 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
-              >
-                Pro
-              </Link>
+            <div className="flex items-center gap-2">
+              <ThemeToggle />
+              <UserMenu />
             </div>
           </div>
         </header>

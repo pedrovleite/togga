@@ -24,11 +24,16 @@ CREATE TABLE public.acordaos (
     seccao          VARCHAR(100),
     n_convencional  VARCHAR(100),
     n_documento     VARCHAR(200),
-    privacidade     SMALLINT DEFAULT 1,
+    privacidade     TEXT,
 
     -- Campos de texto
     sumario         TEXT,
     texto_integral  TEXT,
+
+    -- Campos de referência legal
+    legislacao_nacional      TEXT,
+    jurisprudencia_nacional  TEXT,
+    legislacao_comunitaria   TEXT,
 
     -- Metadados de scraping
     url_original    VARCHAR(500) NOT NULL UNIQUE,
@@ -139,43 +144,50 @@ ORDER BY a.data_sessao DESC;
 
 
 -- =============================================================
--- SCHEMA APP — Utilizadores (dados privados, RGPD)
+-- AUTH — Utilizadores, Sessões, Password Resets
+-- =============================================================
+
+CREATE TABLE utilizadores (
+    id                  SERIAL PRIMARY KEY,
+    email               VARCHAR(255) UNIQUE NOT NULL,
+    nome                VARCHAR(200) NOT NULL DEFAULT '',
+    password_hash       VARCHAR(255) NOT NULL,
+    plano               VARCHAR(20) NOT NULL DEFAULT 'free',
+    plano_ativo_ate     DATE,
+    stripe_customer_id  VARCHAR(100),
+    criado_em           TIMESTAMP DEFAULT NOW()
+);
+
+CREATE TABLE sessoes (
+    id              SERIAL PRIMARY KEY,
+    utilizador_id   INT NOT NULL UNIQUE REFERENCES utilizadores(id) ON DELETE CASCADE,
+    token           VARCHAR(200) NOT NULL UNIQUE,
+    expira_em       TIMESTAMP NOT NULL,
+    criado_em       TIMESTAMP DEFAULT NOW()
+);
+
+CREATE TABLE password_resets (
+    id              SERIAL PRIMARY KEY,
+    utilizador_id   INT NOT NULL REFERENCES utilizadores(id) ON DELETE CASCADE,
+    token           VARCHAR(200) NOT NULL UNIQUE,
+    expira_em       TIMESTAMP NOT NULL,
+    usado           BOOLEAN DEFAULT FALSE,
+    criado_em       TIMESTAMP DEFAULT NOW()
+);
+
+CREATE INDEX idx_sessoes_token ON sessoes(token);
+CREATE INDEX idx_password_resets_token ON password_resets(token);
+
+-- =============================================================
+-- SCHEMA APP — Dados privados (Pro features)
 -- =============================================================
 
 CREATE SCHEMA IF NOT EXISTS app;
 
--- Utilizadores
-CREATE TABLE app.users (
-    id                  SERIAL PRIMARY KEY,
-    email               VARCHAR(255) UNIQUE NOT NULL,
-    password_hash       VARCHAR(255) NOT NULL,
-    nome                VARCHAR(200),
-
-    -- Plano
-    plano               VARCHAR(20) DEFAULT 'free',
-    stripe_customer_id  VARCHAR(100),
-    stripe_sub_id       VARCHAR(100),
-    plano_ativo_ate     DATE,
-    ciclo_pagamento     VARCHAR(10),
-
-    -- Rate limiting
-    pesquisas_hoje      INT DEFAULT 0,
-    pesquisas_reset     DATE DEFAULT CURRENT_DATE,
-
-    -- Sessão única
-    session_token       VARCHAR(255),
-    session_criada_em   TIMESTAMP,
-
-    -- Metadados
-    ultimo_login        TIMESTAMP,
-    criado_em           TIMESTAMP DEFAULT NOW(),
-    ativo               BOOLEAN DEFAULT TRUE
-);
-
 -- Pesquisas guardadas (Pro)
 CREATE TABLE app.pesquisas_guardadas (
     id              SERIAL PRIMARY KEY,
-    user_id         INT REFERENCES app.users(id) ON DELETE CASCADE,
+    user_id         INT REFERENCES public.utilizadores(id) ON DELETE CASCADE,
     nome            VARCHAR(200) NOT NULL,
     query           TEXT NOT NULL,
     filtros         JSONB DEFAULT '{}',
@@ -188,7 +200,7 @@ CREATE TABLE app.pesquisas_guardadas (
 -- Anotações privadas em acórdãos (Pro)
 CREATE TABLE app.anotacoes (
     id            SERIAL PRIMARY KEY,
-    user_id       INT REFERENCES app.users(id) ON DELETE CASCADE,
+    user_id       INT REFERENCES public.utilizadores(id) ON DELETE CASCADE,
     acordao_id    INT REFERENCES public.acordaos(id) ON DELETE CASCADE,
     texto         TEXT NOT NULL,
     cor           VARCHAR(20) DEFAULT 'amarelo',
@@ -200,7 +212,7 @@ CREATE TABLE app.anotacoes (
 -- Coleções/pastas de acórdãos (Pro)
 CREATE TABLE app.colecoes (
     id          SERIAL PRIMARY KEY,
-    user_id     INT REFERENCES app.users(id) ON DELETE CASCADE,
+    user_id     INT REFERENCES public.utilizadores(id) ON DELETE CASCADE,
     nome        VARCHAR(200) NOT NULL,
     descricao   TEXT,
     criado_em   TIMESTAMP DEFAULT NOW()
@@ -216,7 +228,7 @@ CREATE TABLE app.colecao_acordaos (
 -- Histórico de pesquisa (Pro)
 CREATE TABLE app.historico_pesquisas (
     id               SERIAL PRIMARY KEY,
-    user_id          INT REFERENCES app.users(id) ON DELETE CASCADE,
+    user_id          INT REFERENCES public.utilizadores(id) ON DELETE CASCADE,
     query            TEXT NOT NULL,
     filtros          JSONB DEFAULT '{}',
     total_resultados INT,
@@ -226,7 +238,7 @@ CREATE TABLE app.historico_pesquisas (
 -- Registo de pagamentos
 CREATE TABLE app.pagamentos (
     id                  SERIAL PRIMARY KEY,
-    user_id             INT REFERENCES app.users(id),
+    user_id             INT REFERENCES public.utilizadores(id),
     stripe_payment_id   VARCHAR(100),
     stripe_invoice_id   VARCHAR(100),
     valor_cents         INT NOT NULL,
@@ -239,10 +251,8 @@ CREATE TABLE app.pagamentos (
 );
 
 -- Índices schema app
-CREATE INDEX idx_users_email ON app.users(email);
-CREATE INDEX idx_users_stripe ON app.users(stripe_customer_id);
-CREATE INDEX idx_users_plano ON app.users(plano);
-CREATE INDEX idx_users_session ON app.users(session_token);
+CREATE INDEX idx_utilizadores_email ON utilizadores(email);
+CREATE INDEX idx_utilizadores_stripe ON utilizadores(stripe_customer_id);
 CREATE INDEX idx_pesquisas_user ON app.pesquisas_guardadas(user_id);
 CREATE INDEX idx_pesquisas_alerta ON app.pesquisas_guardadas(alerta_ativo) WHERE alerta_ativo = TRUE;
 CREATE INDEX idx_anotacoes_user ON app.anotacoes(user_id);

@@ -37,6 +37,10 @@ FIELD_MAP = {
     "votacao": "votacao",
     "texto integral": "texto_integral",
     "texto integral:": "texto_integral",
+    "decisão texto integral": "texto_integral",
+    "decisão texto integral:": "texto_integral",
+    "decisao texto integral": "texto_integral",
+    "decisao texto integral:": "texto_integral",
     "privacidade": "privacidade",
     "privacidade:": "privacidade",
     "meio processual": "meio_processual",
@@ -153,6 +157,12 @@ def parse_acordao(raw_body: bytes, tribunal: str) -> Optional[dict]:
             value = value_cell.get_text(separator=" ").strip()
 
         if not value:
+            continue
+
+        # Keep the longer value when a field appears multiple times
+        # (e.g. "Texto Integral: S" vs "Decisão Texto Integral: <full text>")
+        existing = data.get(field_name)
+        if existing and isinstance(existing, str) and len(value) <= len(existing):
             continue
 
         data[field_name] = value

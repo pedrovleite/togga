@@ -24,7 +24,7 @@ class BaseDGSISpider(scrapy.Spider):
     view_id: str = ""
 
     custom_settings = {
-        "DOWNLOAD_DELAY": 1.0,
+        "DOWNLOAD_DELAY": 2.0,
         "CONCURRENT_REQUESTS": 1,
         "RANDOMIZE_DOWNLOAD_DELAY": True,
     }
@@ -37,7 +37,7 @@ class BaseDGSISpider(scrapy.Spider):
 
     def start_requests(self):
         """Begin crawling from the main index page."""
-        url = f"{self.base_url}/{self.view_id}?SearchOrder=4&SearchMax=0&SearchCount=40"
+        url = f"{self.base_url}?OpenDatabase&Start=1"
         yield scrapy.Request(url, callback=self.parse_index, dont_filter=True)
 
     def parse_index(self, response):
@@ -65,21 +65,35 @@ class BaseDGSISpider(scrapy.Spider):
         if self.limit and self._count >= self.limit:
             return
 
-        # Look for "Seguinte" (next page) link
+        # Look for "Next" pagination link
+        # DGSI uses ?OpenDatabase&Start=N for pagination
         next_links = response.xpath(
-            '//a[contains(text(), "Seguinte")]/@href'
+            '//a[contains(@href, "Start=")]/@href'
         ).getall()
-        if not next_links:
-            # Also try Portuguese variations
-            next_links = response.xpath(
-                '//a[contains(text(), "seguinte")]/@href'
-            ).getall()
 
-        for next_href in next_links[:1]:
-            next_url = urljoin(response.url, next_href)
-            yield scrapy.Request(
-                next_url, callback=self.parse_index, dont_filter=True
-            )
+        if next_links:
+            import re as _re
+            current_start = 1
+            start_match = _re.search(r'Start=(\d+)', response.url)
+            if start_match:
+                current_start = int(start_match.group(1))
+
+            # Find the smallest Start value greater than current (true next page)
+            best_start = None
+            best_href = None
+            for href in next_links:
+                m = _re.search(r'Start=(\d+)', href)
+                if m:
+                    start_val = int(m.group(1))
+                    if start_val > current_start and (best_start is None or start_val < best_start):
+                        best_start = start_val
+                        best_href = href
+
+            if best_href:
+                next_url = urljoin(response.url, best_href)
+                yield scrapy.Request(
+                    next_url, callback=self.parse_index, dont_filter=True
+                )
 
     def parse_acordao(self, response):
         """Parse a single acordao page and yield an AcordaoItem."""

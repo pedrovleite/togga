@@ -1,0 +1,116 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+
+const API_URL = "/api";
+
+const CORES = [
+  { value: "amarelo", bg: "bg-amber-100 dark:bg-amber-900/40", border: "border-amber-300 dark:border-amber-700" },
+  { value: "azul", bg: "bg-blue-100 dark:bg-blue-900/40", border: "border-blue-300 dark:border-blue-700" },
+  { value: "verde", bg: "bg-green-100 dark:bg-green-900/40", border: "border-green-300 dark:border-green-700" },
+  { value: "rosa", bg: "bg-pink-100 dark:bg-pink-900/40", border: "border-pink-300 dark:border-pink-700" },
+];
+
+export function NoteEditor({ acordaoId }: { acordaoId: string }) {
+  const [texto, setTexto] = useState("");
+  const [cor, setCor] = useState("amarelo");
+  const [saved, setSaved] = useState(true);
+  const [loading, setLoading] = useState(true);
+  const [authenticated, setAuthenticated] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  // Load existing note
+  useEffect(() => {
+    fetch(`${API_URL}/pro/notes/acordao/${acordaoId}`, {
+      credentials: "include",
+    })
+      .then((res) => {
+        if (res.status === 401) {
+          setAuthenticated(false);
+          return null;
+        }
+        setAuthenticated(true);
+        return res.ok ? res.json() : null;
+      })
+      .then((data) => {
+        if (data) {
+          setTexto(data.texto || "");
+          setCor(data.cor || "amarelo");
+        }
+      })
+      .catch(() => null)
+      .finally(() => setLoading(false));
+  }, [acordaoId]);
+
+  const save = useCallback(async () => {
+    if (!texto.trim()) {
+      // Delete note if empty
+      await fetch(`${API_URL}/pro/notes/acordao/${acordaoId}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      setSaved(true);
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await fetch(`${API_URL}/pro/notes/acordao/${acordaoId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ texto, cor }),
+      });
+      setSaved(true);
+    } catch {
+      // silent
+    } finally {
+      setSaving(false);
+    }
+  }, [acordaoId, texto, cor]);
+
+  if (loading) return null;
+  if (!authenticated) return null;
+
+  const corStyle = CORES.find((c) => c.value === cor) || CORES[0];
+
+  return (
+    <section className={`mt-6 rounded-xl border p-4 ${corStyle.border} ${corStyle.bg}`}>
+      <div className="flex items-center justify-between">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-neutral-500">
+          Nota privada
+        </h2>
+        <div className="flex items-center gap-2">
+          {CORES.map((c) => (
+            <button
+              key={c.value}
+              onClick={() => { setCor(c.value); setSaved(false); }}
+              className={`h-4 w-4 rounded-full border-2 ${c.bg} ${cor === c.value ? "ring-2 ring-neutral-400 ring-offset-1" : ""}`}
+              title={c.value}
+            />
+          ))}
+        </div>
+      </div>
+      <textarea
+        value={texto}
+        onChange={(e) => { setTexto(e.target.value); setSaved(false); }}
+        onBlur={save}
+        placeholder="Escrever nota privada sobre este acórdão..."
+        rows={3}
+        className="mt-2 w-full resize-y rounded-lg border-0 bg-transparent p-0 text-sm leading-relaxed text-neutral-800 outline-none placeholder:text-neutral-400 dark:text-neutral-200 dark:placeholder:text-neutral-500"
+      />
+      <div className="flex items-center justify-end gap-2 text-xs text-neutral-400">
+        {saving && <span>A guardar...</span>}
+        {saved && texto.trim() && !saving && <span>Guardado</span>}
+        {!saved && !saving && (
+          <button
+            onClick={save}
+            className="font-medium text-neutral-600 hover:text-foreground dark:text-neutral-400"
+          >
+            Guardar
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}

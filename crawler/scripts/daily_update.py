@@ -17,13 +17,29 @@ from scrapy.crawler import CrawlerProcess
 from scrapy.utils.project import get_project_settings
 
 from togga_crawler.spiders.stj_spider import STJSpider
-
-# Add new spider imports here as they are created:
-# from togga_crawler.spiders.trl_spider import TRLSpider
-# from togga_crawler.spiders.trc_spider import TRCSpider
+from togga_crawler.spiders.sta_spider import STASpider
+from togga_crawler.spiders.tc_spider import TCSpider
+from togga_crawler.spiders.tcon_spider import TConSpider
+from togga_crawler.spiders.trl_spider import TRLSpider
+from togga_crawler.spiders.trp_spider import TRPSpider
+from togga_crawler.spiders.trc_spider import TRCSpider
+from togga_crawler.spiders.trg_spider import TRGSpider
+from togga_crawler.spiders.tre_spider import TRESpider
+from togga_crawler.spiders.tcas_spider import TCASSpider
+from togga_crawler.spiders.tcan_spider import TCANSpider
 
 ALL_SPIDERS = [
     STJSpider,
+    STASpider,
+    TCSpider,
+    TConSpider,
+    TRLSpider,
+    TRPSpider,
+    TRCSpider,
+    TRGSpider,
+    TRESpider,
+    TCASSpider,
+    TCANSpider,
 ]
 
 

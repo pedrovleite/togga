@@ -23,17 +23,26 @@ async def get_stats(db: asyncpg.Pool = Depends(get_db)) -> dict:
         )
 
         ultimo_acordao = await conn.fetchval(
-            "SELECT MAX(data) FROM acordaos"
+            "SELECT MAX(data_sessao) FROM acordaos"
         )
 
         acordaos_por_ano = await conn.fetch(
             """
-            SELECT EXTRACT(YEAR FROM data)::int AS ano, COUNT(*) AS total
+            SELECT EXTRACT(YEAR FROM data_sessao)::int AS ano, COUNT(*) AS total
             FROM acordaos
-            WHERE data IS NOT NULL
+            WHERE data_sessao IS NOT NULL
             GROUP BY ano
             ORDER BY ano DESC
             LIMIT 20
+            """
+        )
+
+        por_tribunal = await conn.fetch(
+            """
+            SELECT tribunal, COUNT(*) AS total
+            FROM acordaos
+            GROUP BY tribunal
+            ORDER BY total DESC
             """
         )
 
@@ -46,5 +55,9 @@ async def get_stats(db: asyncpg.Pool = Depends(get_db)) -> dict:
         "acordaos_por_ano": [
             {"ano": row["ano"], "total": row["total"]}
             for row in acordaos_por_ano
+        ],
+        "por_tribunal": [
+            {"tribunal": row["tribunal"], "total": row["total"]}
+            for row in por_tribunal
         ],
     }

@@ -1,8 +1,10 @@
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 
 import asyncpg
 import redis.asyncio as aioredis
 from fastapi import Cookie, Depends, HTTPException, Request
+
+DAILY_SEARCH_LIMIT = 3
 from meilisearch import Client as MeiliClient
 
 
@@ -88,3 +90,41 @@ async def require_pro(
         )
 
     return user
+
+
+async def check_search_rate_limit(
+    request: Request,
+    user: dict | None = Depends(get_current_user),
+) -> None:
+    """Check daily search limit. Pro users bypass. Free/anon get 10/day."""
+    # Pro users with active plan: no limit
+    if user and user.get("plano") == "pro":
+        plano_ate = user.get("plano_ativo_ate")
+        if plano_ate:
+            expiry = plano_ate if isinstance(plano_ate, date) else plano_ate.date()
+            if expiry >= date.today():
+                return
+
+    redis_client: aioredis.Redis = request.app.state.redis
+    today = date.today().isoformat()
+
+    if user:
+        key = f"rate:search:{user['id']}:{today}"
+    else:
+        ip = request.client.host if request.client else "unknown"
+        key = f"rate:search:ip:{ip}:{today}"
+
+    count = await redis_client.incr(key)
+    if count == 1:
+        await redis_client.expire(key, 86400)
+
+    if count > DAILY_SEARCH_LIMIT:
+        raise HTTPException(
+            status_code=429,
+            detail={
+                "message": "Limite de pesquisas diárias atingido",
+                "limite": DAILY_SEARCH_LIMIT,
+                "restantes": 0,
+                "upgrade_url": "/pro",
+            },
+        )

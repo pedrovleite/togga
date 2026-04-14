@@ -116,7 +116,7 @@ class PostgresPipeline:
                 legislacao_nacional = EXCLUDED.legislacao_nacional,
                 jurisprudencia_nacional = EXCLUDED.jurisprudencia_nacional,
                 legislacao_comunitaria = EXCLUDED.legislacao_comunitaria,
-                updated_at = NOW()
+                atualizado_em = NOW()
             WHERE acordaos.hash_conteudo IS DISTINCT FROM EXCLUDED.hash_conteudo
             """,
             dict(item),

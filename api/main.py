@@ -8,8 +8,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from config import settings
 from db.connection import create_pool, close_pool
 from db.redis import create_redis, close_redis
-from routers import auth, search, acordaos, tribunais, descritores, payments, stats
-from routers.pro import saved, notes, collections
+from routers import auth, search, acordaos, tribunais, descritores, relatores, payments, stats
+from routers.pro import saved, notes, collections, alertas
 
 
 @asynccontextmanager
@@ -19,7 +19,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     app.state.redis = await create_redis()
     app.state.meili = meilisearch.Client(
         settings.meilisearch_url,
-        settings.meilisearch_key or None,
+        settings.meili_master_key or None,
     )
     yield
     # Shutdown
@@ -53,11 +53,13 @@ app.include_router(search.router, prefix="", tags=["search"])
 app.include_router(acordaos.router, prefix="/acordaos", tags=["acordaos"])
 app.include_router(tribunais.router, prefix="/tribunais", tags=["tribunais"])
 app.include_router(descritores.router, prefix="/descritores", tags=["descritores"])
+app.include_router(relatores.router, prefix="/relatores", tags=["relatores"])
 app.include_router(payments.router, prefix="/payments", tags=["payments"])
 app.include_router(stats.router, prefix="/stats", tags=["stats"])
 app.include_router(saved.router, prefix="/pro/saved", tags=["pro"])
 app.include_router(notes.router, prefix="/pro/notes", tags=["pro"])
 app.include_router(collections.router, prefix="/pro/collections", tags=["pro"])
+app.include_router(alertas.router, prefix="/pro/alertas", tags=["pro"])
 
 
 @app.get("/")

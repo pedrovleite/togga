@@ -1,5 +1,5 @@
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 
 import asyncpg
 import resend
@@ -44,7 +44,7 @@ async def register(
 
     # Create session
     token = secrets.token_urlsafe(48)
-    expiry = datetime.now(timezone.utc) + timedelta(days=settings.session_expiry_days)
+    expiry = datetime.utcnow() + timedelta(days=settings.session_expiry_days)
 
     await db.execute(
         """
@@ -98,7 +98,7 @@ async def login(
 
     # Create / overwrite session (single active session)
     token = secrets.token_urlsafe(48)
-    expiry = datetime.now(timezone.utc) + timedelta(days=settings.session_expiry_days)
+    expiry = datetime.utcnow() + timedelta(days=settings.session_expiry_days)
 
     await db.execute(
         """
@@ -167,7 +167,7 @@ async def forgot_password(
         return {"message": "Se o email existir, receberá um link de recuperação"}
 
     token = secrets.token_urlsafe(48)
-    expiry = datetime.now(timezone.utc) + timedelta(hours=1)
+    expiry = datetime.utcnow() + timedelta(hours=1)
 
     await db.execute(
         """
