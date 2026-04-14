@@ -9,8 +9,8 @@
    - **Imagem:** Ubuntu 24.04
    - **Tipo:** CX32 (4 vCPU, 8GB RAM, 80GB SSD) — ~€7/mês
    - **Networking:** IPv4 público (incluído)
-   - **SSH Key:** adicionar a tua chave pública (`cat ~/.ssh/id_rsa.pub`)
-   - Se não tens SSH key: `ssh-keygen -t ed25519` no terminal
+   - **SSH Key:** adicionar a tua chave pública (`cat ~/.ssh/id_ed25519.pub`)
+   - SSH key já gerada (ed25519, pedro@togga.pt) ✅
 4. Anotar o **IP público** do servidor (ex: `65.108.xxx.xxx`)
 
 ## Passo 2: Domínio (5 min)
@@ -201,14 +201,27 @@ crontab -e
 | Cloudflare | Grátis |
 | **Total fixo** | **~€8.25/mês** |
 
-## Checklist final
+## Estado atual
 
-- [ ] VPS criado com Docker instalado
-- [ ] Domínio comprado e DNS a apontar para o VPS
-- [ ] `.env` configurado com todos os valores reais
-- [ ] `init-production.sh` executado com sucesso
-- [ ] Site acessível em https://teudominio.pt
-- [ ] Stripe webhook a funcionar (testar com checkout)
-- [ ] Scrape completo a correr em background
-- [ ] Crontab configurado (daily update + re-index + certbot)
-- [ ] Criar conta de teste e validar login/registo
+- [x] SSH key gerada (ed25519, pedro@togga.pt)
+- [x] Código 100% production-ready
+- [x] Docker compose prod configurado
+- [x] Guia de deploy documentado
+- [ ] **Verificar questão legal KPMG** ⚠️ — em standby até confirmação
+
+## Checklist de deploy (quando avançar)
+
+- [ ] Criar conta Hetzner + VPS (CX22, Ubuntu 24.04, ~€4/mês)
+- [ ] Comprar domínio (togga.pt ou alternativa)
+- [ ] Configurar DNS (A records → IP do VPS)
+- [ ] SSH para o VPS e instalar Docker
+- [ ] Clonar repo + configurar `.env` de produção
+- [ ] Criar conta Stripe + produtos (€2/mês, €20/ano)
+- [ ] Criar conta Resend + verificar domínio (emails)
+- [ ] Executar `init-production.sh`
+- [ ] Configurar HTTPS com Certbot
+- [ ] Configurar Stripe webhook para o domínio real
+- [ ] Scrape completo em background
+- [ ] Crontab (daily update + re-index + certbot renew)
+- [ ] Testar registo, login, pesquisa, pagamento
+- [ ] Mudar Stripe de test mode para live mode

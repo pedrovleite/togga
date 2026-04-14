@@ -28,7 +28,7 @@ export default async function SearchPage({
       <div className="mx-auto max-w-xl px-4 py-24 text-center">
         <h1 className="text-2xl font-bold">Pesquisar</h1>
         <div className="mt-6">
-          <SearchBar />
+          <SearchBar showTribunais />
         </div>
       </div>
     );
@@ -57,7 +57,7 @@ export default async function SearchPage({
   return (
     <div className="mx-auto max-w-5xl px-4 py-8">
       <div className="mb-6">
-        <SearchBar defaultValue={query} autoFocus={false} />
+        <SearchBar defaultValue={query} autoFocus={false} showTribunais />
       </div>
 
       {rateLimited && (
@@ -72,7 +72,7 @@ export default async function SearchPage({
             href="/pro"
             className="mt-4 inline-block rounded-lg bg-amber-600 px-6 py-2 text-sm font-medium text-white transition hover:bg-amber-500"
           >
-            Ver plano Pro — 2€/mês
+            Ver plano Pro — 3.90€/mês
           </Link>
         </div>
       )}
@@ -86,24 +86,23 @@ export default async function SearchPage({
       {data && (
         <>
           <p className="text-sm text-neutral-500">
-            {data.total.toLocaleString("pt-PT")} resultados para &ldquo;
-            {data.query}&rdquo;
+            {data.total.toLocaleString("pt-PT")}{" "}resultados para &ldquo;{data.query}&rdquo;
             {sort === "date" && " (ordenados por data)"}
           </p>
 
           <div className="mt-4 flex flex-wrap items-center gap-4 text-xs">
             <div className="flex gap-2">
               <Link
-                href={`/search?q=${encodeURIComponent(query)}&sort=relevance&match=${match}`}
-                className={`rounded-full px-3 py-1 transition ${sort === "relevance" ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" : "border border-neutral-200 text-neutral-500 hover:border-neutral-400 dark:border-neutral-700"}`}
-              >
-                Relevância
-              </Link>
-              <Link
-                href={`/search?q=${encodeURIComponent(query)}&sort=date&match=${match}`}
+                href={`/search?q=${encodeURIComponent(query)}&sort=date&match=${match}${tribunal ? `&tribunal=${tribunal.join(",")}` : ""}`}
                 className={`rounded-full px-3 py-1 transition ${sort === "date" ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" : "border border-neutral-200 text-neutral-500 hover:border-neutral-400 dark:border-neutral-700"}`}
               >
-                Data (recente)
+                Mais recentes
+              </Link>
+              <Link
+                href={`/search?q=${encodeURIComponent(query)}&sort=date_asc&match=${match}${tribunal ? `&tribunal=${tribunal.join(",")}` : ""}`}
+                className={`rounded-full px-3 py-1 transition ${sort === "date_asc" ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" : "border border-neutral-200 text-neutral-500 hover:border-neutral-400 dark:border-neutral-700"}`}
+              >
+                Mais antigos
               </Link>
             </div>
 
@@ -155,29 +154,6 @@ export default async function SearchPage({
                     ))}
                 </div>
 
-                {Object.keys(data.facets.areas).length > 0 && (
-                  <>
-                    <h2 className="mt-4 text-sm font-semibold text-neutral-500">
-                      Área Temática
-                    </h2>
-                    <div className="mt-2 space-y-1">
-                      {Object.entries(data.facets.areas)
-                        .sort(([, a], [, b]) => b - a)
-                        .slice(0, 10)
-                        .map(([area, count]) => (
-                          <div
-                            key={area}
-                            className="flex items-center justify-between px-2 py-1 text-sm text-neutral-600 dark:text-neutral-400"
-                          >
-                            <span className="truncate">{area}</span>
-                            <span className="ml-2 text-xs text-neutral-400">
-                              {count}
-                            </span>
-                          </div>
-                        ))}
-                    </div>
-                  </>
-                )}
               </div>
             </aside>
 

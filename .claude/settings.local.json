@@ -53,7 +53,24 @@
       "Bash(curl -s -X POST http://localhost:8000/auth/register -H 'Content-Type: application/json' -d '{\"email\":\"pedro@togga.pt\",\"password\":\"teste12345\",\"nome\":\"Pedro\"}')",
       "Bash(curl:*)",
       "Bash(taskkill //PID 1640 //F)",
-      "Bash(taskkill //PID 16252 //F)"
+      "Bash(taskkill //PID 16252 //F)",
+      "Bash(grep -E \"^/c/dev/togga/crawler/[^/]+\\\\.py$|^/c/dev/togga/crawler/togga_crawler/\")",
+      "Bash(python3:*)",
+      "Bash(ngrok http:*)",
+      "Bash(python -c \"import json,sys; d=json.load\\(sys.stdin\\); [print\\(t['public_url']\\) for t in d['tunnels']]\")",
+      "Bash(pkill -f ngrok)",
+      "Bash(ngrok start:*)",
+      "Bash(ngrok config:*)",
+      "Bash(tasklist)",
+      "Bash(taskkill //PID 19476 //F)",
+      "Bash(python -c \" import json,sys d=json.load\\(sys.stdin\\) for t in d['tunnels']: print\\(f\\\\\"{t['name']}: {t['public_url']}\\\\\"\\) \")",
+      "Bash(taskkill //PID 2296 //F)",
+      "Bash(taskkill //F //IM scrapy.exe)",
+      "Bash(npx create-docusaurus@latest docs classic --typescript)",
+      "Bash(npx docusaurus:*)",
+      "Bash(sed -i 's/<br>/<br\\\\/>/g; s/<br >/<br\\\\/>/g' arquitetura/arquitetura.md produto/prd.md)",
+      "Bash(sed -i 's/<hr>/<hr\\\\/>/g' arquitetura/arquitetura.md produto/prd.md)",
+      "Bash(grep -v '```')"
     ]
   }
 }

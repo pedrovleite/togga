@@ -9,7 +9,7 @@ from config import settings
 from db.connection import create_pool, close_pool
 from db.redis import create_redis, close_redis
 from routers import auth, search, acordaos, tribunais, descritores, relatores, payments, stats
-from routers.pro import saved, notes, collections
+from routers.pro import saved, notes, collections, alertas
 
 
 @asynccontextmanager
@@ -59,6 +59,7 @@ app.include_router(stats.router, prefix="/stats", tags=["stats"])
 app.include_router(saved.router, prefix="/pro/saved", tags=["pro"])
 app.include_router(notes.router, prefix="/pro/notes", tags=["pro"])
 app.include_router(collections.router, prefix="/pro/collections", tags=["pro"])
+app.include_router(alertas.router, prefix="/pro/alertas", tags=["pro"])
 
 
 @app.get("/")

@@ -1,0 +1,24 @@
+---
+sidebar_position: 2
+title: Simulador de Receita
+---
+
+import RevenueSimulator from '@site/src/components/RevenueSimulator';
+
+# Simulador de Receita
+
+Ajusta os parametros para explorar diferentes cenarios de pricing, crescimento e rentabilidade.
+
+Os calculos incluem fees do Stripe (1.4% + 0.25€ por transacao) e IVA a 23%.
+
+<RevenueSimulator />
+
+## Notas
+
+- **Receita bruta** = total cobrado aos clientes (com IVA incluido)
+- **IVA** = 23% retido para o Estado
+- **Receita liquida** = apos IVA + fees do Stripe
+- **Lucro** = receita liquida - custos fixos (infra)
+- O modelo assume crescimento linear de free users e conversao acumulada
+- Churn e aplicado mensalmente sobre a base existente
+- Nao inclui custos de marketing, contabilidade ou pessoal

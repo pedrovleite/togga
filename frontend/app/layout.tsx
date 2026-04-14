@@ -44,7 +44,7 @@ export default function RootLayout({
                   Pesquisar
                 </Link>
                 <Link
-                  href="/tribunal/stj"
+                  href="/tribunais"
                   className="text-neutral-600 hover:text-foreground dark:text-neutral-400"
                 >
                   Tribunais
@@ -54,6 +54,12 @@ export default function RootLayout({
                   className="text-neutral-600 hover:text-foreground dark:text-neutral-400"
                 >
                   Estatísticas
+                </Link>
+                <Link
+                  href="/faqs"
+                  className="text-neutral-600 hover:text-foreground dark:text-neutral-400"
+                >
+                  FAQs
                 </Link>
                 <Link
                   href="/colecoes"

@@ -6,6 +6,8 @@ import { formatJuridicalText, formatSumario } from "../../lib/format-text";
 import { DescritorBadge } from "../../components/descritor-badge";
 import { DownloadButton } from "../../components/download-button";
 import { CiteButton } from "../../components/cite-button";
+
+export const dynamic = "force-dynamic";
 import { NoteEditor } from "../../components/note-editor";
 import { SaveToCollection } from "../../components/save-to-collection";
 import { CitacoesCruzadas } from "../../components/citacoes-cruzadas";

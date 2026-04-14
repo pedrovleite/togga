@@ -72,21 +72,28 @@ class BaseDGSISpider(scrapy.Spider):
         ).getall()
 
         if next_links:
-            # Pick the link with the highest Start value (next page)
             import re as _re
             current_start = 1
             start_match = _re.search(r'Start=(\d+)', response.url)
             if start_match:
                 current_start = int(start_match.group(1))
 
+            # Find the smallest Start value greater than current (true next page)
+            best_start = None
+            best_href = None
             for href in next_links:
                 m = _re.search(r'Start=(\d+)', href)
-                if m and int(m.group(1)) > current_start:
-                    next_url = urljoin(response.url, href)
-                    yield scrapy.Request(
-                        next_url, callback=self.parse_index, dont_filter=True
-                    )
-                    break
+                if m:
+                    start_val = int(m.group(1))
+                    if start_val > current_start and (best_start is None or start_val < best_start):
+                        best_start = start_val
+                        best_href = href
+
+            if best_href:
+                next_url = urljoin(response.url, best_href)
+                yield scrapy.Request(
+                    next_url, callback=self.parse_index, dont_filter=True
+                )
 
     def parse_acordao(self, response):
         """Parse a single acordao page and yield an AcordaoItem."""

@@ -46,6 +46,14 @@ INDEX_SETTINGS = {
     "sortableAttributes": [
         "data_sessao",
     ],
+    "rankingRules": [
+        "sort",
+        "words",
+        "typo",
+        "proximity",
+        "attribute",
+        "exactness",
+    ],
     "typoTolerance": {
         "minWordSizeForTypos": {
             "oneTypo": 4,
@@ -141,13 +149,24 @@ def fetch_acordaos(conn):
     cursor.close()
 
 
+def _date_to_timestamp(d) -> int | None:
+    """Convert a date to Unix timestamp for Meilisearch numeric sorting."""
+    if not d:
+        return None
+    from datetime import datetime, timezone
+    if hasattr(d, "year"):
+        return int(datetime(d.year, d.month, d.day, tzinfo=timezone.utc).timestamp())
+    return None
+
+
 def transform_row(row):
     """Transform a database row into a Meilisearch document."""
     doc = {
         "id": row["id"],
         "tribunal": row["tribunal"],
         "processo": row["processo"],
-        "data_sessao": str(row["data_sessao"]) if row["data_sessao"] else None,
+        "data_sessao": _date_to_timestamp(row["data_sessao"]),
+        "data_sessao_str": str(row["data_sessao"]) if row["data_sessao"] else None,
         "relator": row["relator"],
         "votacao": row["votacao"],
         "meio_processual": row["meio_processual"],

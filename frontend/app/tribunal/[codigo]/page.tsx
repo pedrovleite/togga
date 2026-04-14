@@ -4,6 +4,8 @@ import { api, type TribunalDetail } from "../../lib/api";
 import { SearchBar } from "../../components/search-bar";
 import { DescritorBadge } from "../../components/descritor-badge";
 
+export const dynamic = "force-dynamic";
+
 export default async function TribunalPage({
   params,
 }: {
