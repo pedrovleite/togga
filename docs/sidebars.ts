@@ -26,9 +26,8 @@ const sidebars: SidebarsConfig = {
       label: 'Negocio',
       items: [
         'negocio/pricing',
-        'negocio/simulador',
-        'negocio/fiscal',
-      ],
+        'negocio/simulador'
+            ],
     },
     {
       type: 'category',
