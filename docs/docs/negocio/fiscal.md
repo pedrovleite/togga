@@ -5,7 +5,7 @@ title: Enquadramento Fiscal
 
 # Enquadramento Fiscal — Togga
 
-Documento para partilhar com o contabilista. Resume todas as hipoteses e cenarios fiscais para o lancamento do Togga.
+Documento para partilhar com o contabilista. Resume todas as hipoteses, cenarios fiscais e decisoes para o lancamento do Togga.
 
 **Data:** 2026-04-14
 **Situacao atual da titular (Mariana):**
@@ -26,10 +26,12 @@ Documento para partilhar com o contabilista. Resume todas as hipoteses e cenario
 SaaS (Software as a Service) de pesquisa de jurisprudencia portuguesa. Subscricao mensal/anual via Stripe.
 
 - **Preco Pro:** 3.90€/mes ou 39€/ano
+- **Preco Fundador (lancamento):** 29€/ano (price lock vitalicio, cap 100 pessoas)
 - **Preco Estudante:** 1.50€/mes ou 15€/ano (fase futura)
 - **Preco Equipa:** 3.50€/user/mes (fase futura)
 - **Pagamentos:** via Stripe (cartao de credito/debito)
 - **Custos fixos:** ~5-13€/mes (servidor + dominio)
+- **40 subscritores garantidos no dia 1** (escritorio da Mariana + rede proxima)
 
 ---
 
@@ -83,9 +85,9 @@ Rendimento coletavel = 75% do faturado (coeficiente 0.75 para servicos, sem cont
 
 ---
 
-## 3. Hipotese B — Sociedade Unipessoal Lda
+## 3. Hipotese B — Sociedade Unipessoal Lda (RECOMENDADA)
 
-Empresa separada, com personalidade juridica propria.
+Empresa separada, com personalidade juridica propria. **Decisao: abrir no dia 0, com 40 subscritores garantidos no lancamento.**
 
 ### Constituicao
 
@@ -93,7 +95,7 @@ Empresa separada, com personalidade juridica propria.
 - Capital social: 1€ (minimo legal)
 - Socia unica e gerente: Mariana
 - Objeto social: desenvolvimento e comercializacao de software / servicos informaticos
-- TOC/Contabilista: obrigatorio
+- TOC/Contabilista: obrigatorio (~50-70€/mes)
 
 ### Regime de IRC
 
@@ -102,26 +104,144 @@ Empresa separada, com personalidade juridica propria.
 | Primeiros 25.000€ | 17% (taxa reduzida PME) |
 | Acima de 25.000€ | 21% |
 
+### Impacto na vida fiscal da Mariana: ZERO
+
+**A Unipessoal e uma entidade separada da Mariana.** Tem NIF proprio, contas proprias.
+
+| Situacao | Efeito no IRS da Mariana |
+|---|---|
+| Dinheiro entra na empresa | 0€ — nao aparece no IRS dela |
+| Empresa paga IRC 17% | E a empresa que paga, nao ela |
+| Empresa compra portatil | 0€ — e custo da empresa |
+| Empresa paga servidor | 0€ — e custo da empresa |
+| Mariana nao tira salario | 0€ — nada muda na vida fiscal dela |
+| **Advocacia dela** | **Continua exactamente igual** |
+
+**A advocacia da Mariana continua como esta.** Fatura 1.950€+IVA/mes, declara IRS normalmente, paga SS normalmente. O Togga e um "cofre" separado.
+
 ### Como a Mariana recebe dinheiro da empresa
 
-**Opcao 1 — Ordenado de gerente:**
-- Sujeito a IRS (tabela retencao) + SS (11% trabalhador + 23.75% empresa)
-- Pode atribuir ordenado minimo ou ate 0€ se ja desconta SS pela advocacia
-- Dedutivel como custo da empresa (reduz IRC)
+**So quando quiser. Nao e obrigada a tirar salario.**
 
-**Opcao 2 — Distribuicao de lucros:**
-- Taxa liberatoria de 28% (nao soma aos restantes rendimentos)
-- Sem Seguranca Social
-- So possivel quando ha lucros apurados
+Como ja desconta SS pela advocacia, pode atribuir-se 0€ de remuneracao como gerente.
 
-**Opcao 3 — Mista (recomendada):**
-- Ordenado baixo de gerente (ex: 0€ se ja desconta SS, ou minimo 820€ para ter cobertura)
-- Resto fica na empresa como lucro
-- Distribuir lucros quando necessario a 28%
+| Forma de retirar | Imposto | Soma ao IRS? | SS? |
+|---|---|---|---|
+| **Distribuicao de lucros** | 28% taxa liberatoria | **Nao** | **Nao** |
+| Salario de gerente | IRS progressivo (35-45%) | Sim | Sim (dupla) |
 
-### Exemplo pratico — 1.000€/mes MRR Togga
+**Recomendacao: nunca atribuir salario. So distribuir lucros quando precisar a 28% taxa liberatoria.**
 
-**Com recibos verdes (Hipotese A):**
+### Fluxo do dinheiro
+
+```
+Clientes pagam 3.90€
+       ↓
+Empresa Togga Lda (NIF proprio)
+       ↓
+Paga IVA 23% ao Estado
+Paga Stripe 1.4% + 0.25€
+Paga custos (servidor, contabilista, software)
+       ↓
+Lucro → IRC 17%
+       ↓
+Dinheiro fica na empresa
+(reinveste, compra coisas, acumula)
+       ↓
+Quando a Mariana quiser retirar:
+→ Distribuicao de lucros → 28% taxa liberatoria
+→ NAO soma ao IRS da advocacia
+→ NAO paga SS
+```
+
+### Pior cenario
+
+A empresa da prejuizo (mais custos que receita). O que acontece a Mariana? **Nada.** O prejuizo e da empresa, nao dela. A responsabilidade e limitada ao capital social (1€). Por isso se chama sociedade de responsabilidade **limitada**.
+
+---
+
+## 4. Despesas dedutiveis na Unipessoal
+
+Tudo o que for custo da empresa reduz o lucro e portanto reduz o IRC. Comprar pela empresa tem ~17% de "desconto" fiscal.
+
+### 100% dedutivel (sem questoes)
+
+| Custo | Exemplo |
+|---|---|
+| Servidor/hosting | Hetzner, AWS |
+| Dominio | togga.pt |
+| Software | InvoiceXpress, Stripe fees, Resend, GitHub |
+| Ferramentas dev | JetBrains, Cursor, Claude Pro |
+| Formacao | Cursos, conferencias, livros tecnicos |
+| Contabilista | Honorarios mensais |
+| Marketing | Ads, design, conferencias juridicas |
+| Material informatico | Portatil, monitor, teclado, rato |
+
+### Parcialmente dedutivel (com justificacao)
+
+| Custo | Regra |
+|---|---|
+| Refeicoes | 50% dedutivel, em contexto profissional |
+| Combustivel/viagens | Se justificado (reunioes, conferencias) |
+| Telemovel | % de uso profissional (ex: 50%) |
+| Internet de casa | % de uso profissional (ex: 50%) |
+| Eletricidade | % se trabalha a partir de casa |
+
+### Exemplo pratico
+
+Portatil de 1.200€ comprado pela empresa:
+
+| | Sem empresa | Com empresa |
+|---|---|---|
+| Custo real | 1.200€ do bolso | 1.200€ da empresa |
+| Efeito fiscal | Zero | -204€ de IRC (17%) |
+| **Custo efetivo** | **1.200€** | **~996€** |
+
+A empresa pode tambem reembolsar custos ja existentes (internet, telemovel) como despesa profissional, desde que justificados.
+
+---
+
+## 5. Cenario de lancamento — dia 0 com Unipessoal
+
+Com 40 subscritores anuais a 29€ (preco fundador) no mes 1:
+
+| | Valor |
+|---|---|
+| 40 x 29€ | 1.160€ receita imediata |
+| Stripe fees (~8.5%) | -99€ |
+| IVA 23% | -217€ |
+| **Liquido dia 1** | **~844€** |
+| Constituicao Lda | -301€ |
+| Abertura conta CGD (saldo minimo, nao e custo) | -500€ |
+| Contabilista (1o mes) | -60€ |
+| Infra + banco (1o mes) | -23€ |
+| **Saldo apos mes 1** | **-40€** |
+
+Nota: os 500€ de abertura CGD ficam na conta como saldo — servem para pagar os custos dos meses seguintes.
+
+### Projecao primeiros 6 meses
+
+Custos fixos mensais: ~83€ (contabilista 60€ + CGD 8.32€ + servidor 4€ + dominio 1.25€ + InvoiceXpress 10€)
+
+| Mes | Subs | MRR | Liquido (s/ IVA + Stripe) | Custos Lda | Resultado | Acumulado |
+|---|---|---|---|---|---|---|
+| 0 (constituicao) | — | — | — | 801€ | -801€ | -801€ |
+| 1 | 40 | 156€ | 115€ | 83€ | +32€ | -769€ |
+| 2 | 60 | 234€ | 172€ | 83€ | +89€ | -680€ |
+| 3 | 90 | 351€ | 258€ | 83€ | +175€ | -505€ |
+| 4 | 130 | 507€ | 373€ | 83€ | +290€ | -215€ |
+| 5 | 170 | 663€ | 488€ | 83€ | +405€ | +190€ |
+| 6 | 220 | 858€ | 631€ | 83€ | +548€ | +738€ |
+
+**Break-even do investimento total (constituicao + abertura conta): mes 5.** Investimento total: ~801€ (301€ constituicao + 500€ saldo CGD). Os 500€ do saldo CGD continuam disponiveis na conta.
+
+---
+
+## 6. Comparacao fiscal — Recibos Verdes vs Unipessoal
+
+### Com 1.000€/mes MRR
+
+**Recibos Verdes:**
 
 | | Valor |
 |---|---|
@@ -133,22 +253,20 @@ Empresa separada, com personalidade juridica propria.
 | **Total impostos Togga** | **~5.900€** |
 | **Liquido para a Mariana** | **~6.100€/ano** |
 
-**Com Unipessoal (Hipotese B):**
+**Unipessoal (sem salario, so distribuicao lucros):**
 
 | | Valor |
 |---|---|
 | Faturacao anual Togga | 12.000€ |
 | IVA entregue ao Estado | ~2.244€ |
 | Receita sem IVA | 9.756€ |
-| Custos (infra + InvoiceXpress + contabilista) | ~1.000€ |
+| Custos (infra + software + contabilista) | ~1.000€ |
 | Lucro tributavel | ~8.756€ |
 | IRC (17%) | ~1.489€ |
 | Lucro apos IRC | ~7.267€ |
-| Se distribuir tudo: taxa liberatoria 28% | ~2.035€ |
-| **Total impostos Togga** | **~5.768€** |
+| Distribuicao lucros: taxa liberatoria 28% | ~2.035€ |
+| **Total impostos** | **~5.768€** |
 | **Liquido para a Mariana** | **~6.232€/ano** |
-
-A diferenca e pequena a 1.000€/mes. Mas cresce significativamente com volume maior.
 
 ### Com 2.000€/mes MRR
 
@@ -159,63 +277,75 @@ A diferenca e pequena a 1.000€/mes. Mas cresce significativamente com volume m
 | **Liquido** | **~10.500€** | **~14.700€** |
 | **Diferenca** | | **+4.200€/ano** |
 
+### Vantagem adicional da Unipessoal
+
+Na Unipessoal, a Mariana so paga os 28% quando **retirar** o dinheiro. Se deixar na empresa para reinvestir (comprar equipamento, pagar marketing, contratar servicos), nao paga os 28%. Em recibos verdes, paga IRS sobre tudo independentemente de gastar ou poupar.
+
 ---
 
-## 4. Ponto de viragem — quando criar a Unipessoal
+## 7. Ponto de viragem — quando criar a Unipessoal
 
-Tendo em conta que a Mariana ja fatura 23.400€/ano como advogada (escalao ~28.5%), e contabilista a ~50-70€/mes:
+**Decisao tomada: abrir no dia 0.** Com 40 subscritores garantidos e contabilista a ~50-70€/mes, o break-even e no mes 3.
 
-| MRR Togga | Poupanca anual IRC vs IRS | Custo contabilista anual | **Compensa?** |
+Mesmo sem os 40 garantidos, a tabela de referencia:
+
+| MRR Togga | Poupanca anual IRC vs IRS | Custo contabilista anual | Compensa? |
 |---|---|---|---|
 | 200€/mes | ~300€ | ~600-840€ | Nao |
 | 400€/mes | ~800€ | ~600-840€ | Marginal |
-| 500€/mes | ~1.100€ | ~600-840€ | **Sim** |
+| 500€/mes | ~1.100€ | ~600-840€ | Sim |
 | 1.000€/mes | ~2.500€ | ~600-840€ | Claramente |
 | 2.000€/mes | ~4.200€ | ~600-840€ | Muito |
 
-**Recomendacao: criar Unipessoal quando o MRR estabilizar acima de 400-500€/mes (~100-130 subscritores).**
+---
+
+## 8. Custos operacionais mensais
+
+| Custo | Valor |
+|---|---|
+| Conta CGD Caixa Business (IBAN PT) | 8.32€ |
+| Servidor (Hetzner CX22) | ~4€ |
+| Dominio .pt (rateado) | ~1.25€ |
+| InvoiceXpress (faturacao automatica) | ~10€ |
+| Stripe (por transacao) | 1.4% + 0.25€ |
+| Contabilista | ~50-70€ |
+| Resend (emails) | 0€ (gratis ate 3K/mes) |
+| **Total fixo** | **~74-94€/mes** |
+
+A conta CGD Business inclui: transferencias SEPA online gratis e ilimitadas, debitos diretos (para AT cobrar IRC/IVA), cartao de debito, Caixadirecta Empresas. Montante minimo de abertura: 500€ (fica como saldo, nao e custo).
 
 ---
 
-## 5. Cronograma recomendado
+## 9. Cronograma recomendado
 
 | Fase | Periodo | Acao fiscal |
 |---|---|---|
-| Beta gratuita | Mes 1-2 | Nada a fazer (sem faturacao) |
-| Lancamento | Mes 3 | Mariana adiciona CAE + contrata InvoiceXpress |
-| Primeiros subscritores | Mes 3-6 | Recibos verdes + faturas automaticas |
-| 100+ subscritores estaveis | Mes 6-9 | Criar Unipessoal Lda com contabilista |
-| Crescimento | Mes 9+ | Unipessoal com otimizacao fiscal |
+| Constituicao Lda | Agora | Empresa na Hora (~300€), contratar contabilista |
+| Configuracao | Semana 1-2 | Conta bancaria empresa, InvoiceXpress, Stripe |
+| Soft launch (40 fundadores) | Semana 3-4 | Primeiras faturas automaticas |
+| Lancamento publico | Mes 2 | Preco standard 3.90€/mes ou 39€/ano |
+| Crescimento | Mes 3+ | Reinvestir lucro na empresa |
 
 ---
 
-## 6. Custos operacionais mensais
+## 10. Questoes para o contabilista
 
-Para partilhar com contabilista:
+### Prioritarias (antes de abrir a empresa)
 
-| Custo | Fase 1 (RV) | Fase 2 (Lda) |
-|---|---|---|
-| Servidor (Hetzner) | 4-7€ | 4-7€ |
-| Dominio | ~1.25€ | ~1.25€ |
-| InvoiceXpress | ~10€ | ~10€ |
-| Stripe (por transacao) | 1.4% + 0.25€ | 1.4% + 0.25€ |
-| Contabilista | 0€ | 50-70€ |
-| Resend (emails) | 0€ (gratis ate 3K) | 0€ |
-| **Total fixo** | **~15€/mes** | **~65-90€/mes** |
+1. **Confirmar que a Mariana pode ser socia/gerente da Unipessoal mantendo a atividade de advocacia em nome individual (recibos verdes)?**
+2. **Confirmar que tendo SS coberta pela advocacia, pode atribuir-se 0€ de remuneracao como gerente da Unipessoal?**
+3. **Confirmar que a distribuicao de lucros a 28% taxa liberatoria NAO soma ao IRS da advocacia?**
+4. Qual o melhor CAE para SaaS? (62010 — programacao informatica, 63110 — portais web, outro?)
+5. O preco ao cliente deve ser 3.90€ com IVA incluido ou 3.90€ + IVA?
+6. A empresa pode deduzir custos de internet, telemovel e eletricidade (% uso profissional)?
 
----
+### Secundarias (apos lancamento)
 
-## 7. Questoes para o contabilista
-
-1. A Mariana pode adicionar um CAE de servicos informaticos mantendo o de advocacia?
-2. Qual o melhor CAE para SaaS? (62010, 63110, ou outro?)
-3. Sendo que ja ultrapassou o art. 53.o, o preco ao cliente deve ser 3.90€ com IVA incluido ou 3.90€ + IVA?
-4. Quando faz sentido passar de recibos verdes para Unipessoal, considerando o rendimento atual dela?
-5. Se criar a Unipessoal, deve atribuir-se ordenado de gerente ou so distribuir lucros? (Ja desconta SS pela advocacia)
-6. A faturacao via InvoiceXpress integrada com Stripe cumpre os requisitos legais de faturacao certificada?
-7. Como declarar rendimentos de clientes internacionais (se houver subscritores fora de Portugal)?
-8. Ha alguma implicacao por o Pedro (namorado, trabalhador KPMG) ter desenvolvido o software sem remuneracao?
+7. A faturacao via InvoiceXpress integrada com Stripe cumpre os requisitos legais de faturacao certificada?
+8. Como declarar rendimentos de clientes internacionais (se houver subscritores fora de Portugal)?
+9. Ha alguma implicacao por o Pedro (namorado, trabalhador KPMG) ter desenvolvido o software sem remuneracao?
+10. Quando faz sentido a Mariana comecar a distribuir lucros vs deixar o dinheiro na empresa?
 
 ---
 
-*Documento gerado a 2026-04-14. Partilhar com contabilista antes do lancamento.*
+*Documento gerado a 2026-04-14. Partilhar com contabilista antes de constituir a empresa.*

@@ -108,7 +108,7 @@ export default function RevenueSimulator() {
     precoPro: 3.90,
     precoEstudante: 1.50,
     precoEquipa: 3.50,
-    custoFixo: 13,
+    custoFixo: 83,
     freeGrowth: 400,
     conversionRate: 7,
     mixPro: 60,

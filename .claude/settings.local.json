@@ -70,7 +70,9 @@
       "Bash(npx docusaurus:*)",
       "Bash(sed -i 's/<br>/<br\\\\/>/g; s/<br >/<br\\\\/>/g' arquitetura/arquitetura.md produto/prd.md)",
       "Bash(sed -i 's/<hr>/<hr\\\\/>/g' arquitetura/arquitetura.md produto/prd.md)",
-      "Bash(grep -v '```')"
+      "Bash(grep -v '```')",
+      "WebSearch",
+      "Bash(ls /c/dev/togga/frontend/app/favicon*)"
     ]
   }
 }
