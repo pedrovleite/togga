@@ -32,7 +32,7 @@ async def get_current_user(
     row = await pool.fetchrow(
         """
         SELECT u.id, u.email, u.nome, u.plano, u.plano_ativo_ate,
-               u.stripe_customer_id, u.criado_em
+               u.stripe_customer_id, u.is_admin, u.criado_em
         FROM sessoes s
         JOIN utilizadores u ON u.id = s.utilizador_id
         WHERE s.token = $1
@@ -52,6 +52,15 @@ async def require_auth(
     """Require an authenticated user; raises 401 otherwise."""
     if user is None:
         raise HTTPException(status_code=401, detail="Autenticação necessária")
+    return user
+
+
+async def require_admin(
+    user: dict = Depends(require_auth),
+) -> dict:
+    """Require an authenticated admin user; raises 403 otherwise."""
+    if not user.get("is_admin"):
+        raise HTTPException(status_code=403, detail="Acesso restrito a administradores")
     return user
 
 

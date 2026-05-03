@@ -35,7 +35,7 @@ async def register(
         """
         INSERT INTO utilizadores (email, nome, password_hash, plano)
         VALUES ($1, $2, $3, 'free')
-        RETURNING id, email, nome, plano, plano_ativo_ate, criado_em
+        RETURNING id, email, nome, plano, plano_ativo_ate, is_admin, criado_em
         """,
         body.email.lower(),
         body.nome,
@@ -74,6 +74,7 @@ async def register(
         nome=row["nome"],
         plano=row["plano"],
         plano_ativo_ate=row["plano_ativo_ate"],
+        is_admin=row["is_admin"],
     )
 
 
@@ -86,7 +87,7 @@ async def login(
     """Login with email and password."""
     row = await db.fetchrow(
         """
-        SELECT id, email, nome, password_hash, plano, plano_ativo_ate
+        SELECT id, email, nome, password_hash, plano, plano_ativo_ate, is_admin
         FROM utilizadores
         WHERE email = $1
         """,
@@ -128,6 +129,7 @@ async def login(
         nome=row["nome"],
         plano=row["plano"],
         plano_ativo_ate=row["plano_ativo_ate"],
+        is_admin=row["is_admin"],
     )
 
 
@@ -256,4 +258,5 @@ async def me(user: dict = Depends(require_auth)) -> UserResponse:
         nome=user["nome"],
         plano=user["plano"],
         plano_ativo_ate=user.get("plano_ativo_ate"),
+        is_admin=user.get("is_admin", False),
     )

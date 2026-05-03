@@ -11,6 +11,7 @@ interface User {
   email: string;
   nome: string;
   plano: string;
+  is_admin: boolean;
 }
 
 export function UserMenu() {
@@ -61,6 +62,14 @@ export function UserMenu() {
 
   return (
     <div className="flex items-center gap-3">
+      {user.is_admin && (
+        <Link
+          href="/admin"
+          className="rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-bold text-violet-700 hover:bg-violet-200 dark:bg-violet-900 dark:text-violet-300 dark:hover:bg-violet-800"
+        >
+          ADMIN
+        </Link>
+      )}
       <span className="text-sm text-neutral-600 dark:text-neutral-400">
         {user.nome || user.email.split("@")[0]}
       </span>

@@ -155,6 +155,7 @@ CREATE TABLE utilizadores (
     plano               VARCHAR(20) NOT NULL DEFAULT 'free',
     plano_ativo_ate     DATE,
     stripe_customer_id  VARCHAR(100),
+    is_admin            BOOLEAN NOT NULL DEFAULT FALSE,
     criado_em           TIMESTAMP DEFAULT NOW()
 );
 

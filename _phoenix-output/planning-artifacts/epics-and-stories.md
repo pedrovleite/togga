@@ -19,6 +19,7 @@ Epic 5: Frontend — Pesquisa e Leitura    (Semana 5-6)   — 7 stories
 Epic 6: Auth e Contas de Utilizador      (Semana 7)     — 5 stories
 Epic 7: Pagamentos (Stripe)              (Semana 7-8)   — 4 stories
 Epic 8: SEO, Analytics e Deploy          (Semana 8)     — 5 stories
+Epic 9: Painel de Administração          (pós-MVP)      — 5 stories
 ```
 
 ### Grafo de Dependências (Epics)
@@ -821,6 +822,92 @@ Epic 1 (Infra)
 **Complexity:** M
 **Dependencies:** 8.4
 **Refs:** NFR-60 to NFR-63
+
+---
+
+## Epic 9: Painel de Administração
+
+> Interface web para gestão de utilizadores, planos e operações administrativas. Substitui SSH/SQL para tarefas correntes.
+
+**Motivação:** Em produção, oferecer Pro grátis a alguém, criar contas de teste ou debugar problemas de utilizadores não deve exigir SSH ao VPS. Painel admin dá visibilidade (totais, métricas) e ações comuns sem terminal.
+
+---
+
+### Story 9.1: Schema — flag `is_admin`
+
+**As a** sistema, **I want** distinguir admins de utilizadores normais, **so that** posso proteger endpoints e UI sensíveis.
+
+**Acceptance Criteria:**
+- [x] Coluna `is_admin BOOLEAN NOT NULL DEFAULT FALSE` em `utilizadores`
+- [x] Migração idempotente em `db/migrations/001_admin_panel.sql`
+- [x] Bootstrap do primeiro admin via `UPDATE` SQL direto (`togga.law@gmail.com`)
+- [x] `UserResponse` model expõe `is_admin`
+- [x] `get_current_user` carrega `is_admin` no SELECT
+
+**Complexity:** S
+
+---
+
+### Story 9.2: Backend — `require_admin` + endpoints
+
+**As an** admin, **I want** endpoints protegidos para listar e modificar utilizadores, **so that** o frontend admin tem o que precisa.
+
+**Acceptance Criteria:**
+- [x] `require_admin` em `dependencies.py` (401 se não auth, 403 se `is_admin=False`)
+- [x] `GET /admin/users` — lista paginada com search por email/nome
+- [x] `GET /admin/users/{id}` — detalhe
+- [x] `PATCH /admin/users/{id}` — atualiza `plano`, `plano_ativo_ate`, `nome`, `is_admin`
+- [x] `POST /admin/users` — cria utilizador
+- [x] `DELETE /admin/users/{id}` — apaga (bloqueia auto-delete)
+- [x] `GET /admin/stats` — KPIs (total users, Pro ativos, novos 7d, MRR estimado)
+- [x] `GET /admin/audit` — entradas de auditoria
+
+**Complexity:** M
+**Dependencies:** 9.1
+
+---
+
+### Story 9.3: Frontend — página `/admin` (lista + KPIs)
+
+**Acceptance Criteria:**
+- [x] Rota `/admin` com guard `is_admin` (redirect para `/` caso contrário)
+- [x] Tabela com email, nome, plano, ativo até, criado em
+- [x] Search bar com debounce 300ms
+- [x] Paginação 20/página
+- [x] KPI cards no topo
+- [x] Link "ADMIN" no header só visível para admins
+- [x] Estilo consistente (Tailwind, dark mode)
+
+**Complexity:** M
+**Dependencies:** 9.2
+
+---
+
+### Story 9.4: Frontend — ações sobre utilizador
+
+**Acceptance Criteria:**
+- [x] Modal "Editar" (nome, plano, data expiração, is_admin)
+- [x] Modal "Criar utilizador" (email, password, nome, plano, data, is_admin)
+- [x] Atalho "Oferecer Pro" (plano=pro + data=+1 ano)
+- [x] Confirmação para apagar (`ConfirmModal`), bloqueada para o próprio admin
+- [x] Toast de feedback após cada ação
+- [x] Tabela atualiza após cada operação
+
+**Complexity:** M
+**Dependencies:** 9.3
+
+---
+
+### Story 9.5: Auditoria de ações admin
+
+**Acceptance Criteria:**
+- [x] Tabela `admin_audit_log` (admin_id, ação, alvo_user_id, detalhes JSONB)
+- [x] Cada PATCH/POST/DELETE em `/admin/*` regista entrada (best-effort)
+- [x] `GET /admin/audit` retorna últimas 100 entradas
+- [x] Página `/admin/audit` com timeline simples
+
+**Complexity:** S
+**Dependencies:** 9.2
 
 ---
 

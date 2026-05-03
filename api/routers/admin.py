@@ -1,0 +1,308 @@
+from datetime import date, datetime, timedelta
+from typing import Optional
+
+import asyncpg
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, EmailStr
+
+from dependencies import get_db, require_admin
+from services.auth_service import hash_password
+
+router = APIRouter()
+
+
+class AdminUserRow(BaseModel):
+    id: int
+    email: str
+    nome: str
+    plano: str
+    plano_ativo_ate: date | None = None
+    is_admin: bool
+    criado_em: datetime | None = None
+
+
+class AdminUserList(BaseModel):
+    total: int
+    page: int
+    per_page: int
+    users: list[AdminUserRow]
+
+
+class AdminStats(BaseModel):
+    total_users: int
+    total_pro: int
+    novos_7d: int
+    mrr_estimado_eur: float
+
+
+class AdminUserCreate(BaseModel):
+    email: EmailStr
+    nome: str
+    password: str
+    plano: str = "free"
+    plano_ativo_ate: date | None = None
+    is_admin: bool = False
+
+
+class AdminUserUpdate(BaseModel):
+    nome: str | None = None
+    plano: str | None = None
+    plano_ativo_ate: date | None = None
+    is_admin: bool | None = None
+
+
+async def _log_audit(
+    db: asyncpg.Pool,
+    admin_id: int,
+    acao: str,
+    alvo_user_id: int | None,
+    detalhes: dict | None = None,
+) -> None:
+    """Best-effort audit log; never blocks the main action."""
+    import json
+    try:
+        await db.execute(
+            """
+            INSERT INTO admin_audit_log (admin_id, acao, alvo_user_id, detalhes)
+            VALUES ($1, $2, $3, $4::jsonb)
+            """,
+            admin_id,
+            acao,
+            alvo_user_id,
+            json.dumps(detalhes) if detalhes else None,
+        )
+    except Exception:
+        pass
+
+
+@router.get("/users", response_model=AdminUserList)
+async def list_users(
+    page: int = 1,
+    per_page: int = 20,
+    search: str = "",
+    admin: dict = Depends(require_admin),
+    db: asyncpg.Pool = Depends(get_db),
+) -> AdminUserList:
+    page = max(1, page)
+    per_page = max(1, min(100, per_page))
+    offset = (page - 1) * per_page
+
+    where = ""
+    params: list = []
+    if search:
+        where = "WHERE email ILIKE $1 OR nome ILIKE $1"
+        params.append(f"%{search}%")
+
+    total = await db.fetchval(
+        f"SELECT COUNT(*) FROM utilizadores {where}", *params
+    )
+
+    rows = await db.fetch(
+        f"""
+        SELECT id, email, nome, plano, plano_ativo_ate, is_admin, criado_em
+        FROM utilizadores
+        {where}
+        ORDER BY criado_em DESC NULLS LAST, id DESC
+        LIMIT ${len(params)+1} OFFSET ${len(params)+2}
+        """,
+        *params,
+        per_page,
+        offset,
+    )
+
+    return AdminUserList(
+        total=total or 0,
+        page=page,
+        per_page=per_page,
+        users=[AdminUserRow(**dict(r)) for r in rows],
+    )
+
+
+@router.get("/stats", response_model=AdminStats)
+async def stats(
+    admin: dict = Depends(require_admin),
+    db: asyncpg.Pool = Depends(get_db),
+) -> AdminStats:
+    total_users = await db.fetchval("SELECT COUNT(*) FROM utilizadores") or 0
+    total_pro = await db.fetchval(
+        "SELECT COUNT(*) FROM utilizadores WHERE plano='pro' AND (plano_ativo_ate IS NULL OR plano_ativo_ate >= CURRENT_DATE)"
+    ) or 0
+    novos_7d = await db.fetchval(
+        "SELECT COUNT(*) FROM utilizadores WHERE criado_em >= NOW() - INTERVAL '7 days'"
+    ) or 0
+    mrr = float(total_pro) * 2.0
+
+    return AdminStats(
+        total_users=total_users,
+        total_pro=total_pro,
+        novos_7d=novos_7d,
+        mrr_estimado_eur=mrr,
+    )
+
+
+@router.get("/users/{user_id}", response_model=AdminUserRow)
+async def get_user(
+    user_id: int,
+    admin: dict = Depends(require_admin),
+    db: asyncpg.Pool = Depends(get_db),
+) -> AdminUserRow:
+    row = await db.fetchrow(
+        """
+        SELECT id, email, nome, plano, plano_ativo_ate, is_admin, criado_em
+        FROM utilizadores WHERE id=$1
+        """,
+        user_id,
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Utilizador não encontrado")
+    return AdminUserRow(**dict(row))
+
+
+@router.post("/users", response_model=AdminUserRow, status_code=201)
+async def create_user(
+    body: AdminUserCreate,
+    admin: dict = Depends(require_admin),
+    db: asyncpg.Pool = Depends(get_db),
+) -> AdminUserRow:
+    if body.plano not in ("free", "pro"):
+        raise HTTPException(status_code=400, detail="Plano inválido")
+    if len(body.password) < 8:
+        raise HTTPException(status_code=400, detail="Password mínima 8 caracteres")
+
+    existing = await db.fetchval(
+        "SELECT id FROM utilizadores WHERE email=$1", body.email.lower()
+    )
+    if existing:
+        raise HTTPException(status_code=409, detail="Email já registado")
+
+    row = await db.fetchrow(
+        """
+        INSERT INTO utilizadores (email, nome, password_hash, plano, plano_ativo_ate, is_admin)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        RETURNING id, email, nome, plano, plano_ativo_ate, is_admin, criado_em
+        """,
+        body.email.lower(),
+        body.nome,
+        hash_password(body.password),
+        body.plano,
+        body.plano_ativo_ate,
+        body.is_admin,
+    )
+
+    await _log_audit(db, admin["id"], "create_user", row["id"], {
+        "email": body.email,
+        "plano": body.plano,
+        "is_admin": body.is_admin,
+    })
+
+    return AdminUserRow(**dict(row))
+
+
+@router.patch("/users/{user_id}", response_model=AdminUserRow)
+async def update_user(
+    user_id: int,
+    body: AdminUserUpdate,
+    admin: dict = Depends(require_admin),
+    db: asyncpg.Pool = Depends(get_db),
+) -> AdminUserRow:
+    if body.plano is not None and body.plano not in ("free", "pro"):
+        raise HTTPException(status_code=400, detail="Plano inválido")
+
+    sets = []
+    params: list = []
+    if body.nome is not None:
+        params.append(body.nome)
+        sets.append(f"nome = ${len(params)}")
+    if body.plano is not None:
+        params.append(body.plano)
+        sets.append(f"plano = ${len(params)}")
+    if body.plano_ativo_ate is not None:
+        params.append(body.plano_ativo_ate)
+        sets.append(f"plano_ativo_ate = ${len(params)}")
+    if body.is_admin is not None:
+        params.append(body.is_admin)
+        sets.append(f"is_admin = ${len(params)}")
+
+    if not sets:
+        raise HTTPException(status_code=400, detail="Nada para atualizar")
+
+    params.append(user_id)
+    row = await db.fetchrow(
+        f"""
+        UPDATE utilizadores SET {', '.join(sets)}
+        WHERE id = ${len(params)}
+        RETURNING id, email, nome, plano, plano_ativo_ate, is_admin, criado_em
+        """,
+        *params,
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Utilizador não encontrado")
+
+    await _log_audit(
+        db, admin["id"], "update_user", user_id,
+        body.model_dump(exclude_none=True, mode="json"),
+    )
+    return AdminUserRow(**dict(row))
+
+
+@router.delete("/users/{user_id}", status_code=204)
+async def delete_user(
+    user_id: int,
+    admin: dict = Depends(require_admin),
+    db: asyncpg.Pool = Depends(get_db),
+) -> None:
+    if user_id == admin["id"]:
+        raise HTTPException(status_code=400, detail="Não te podes apagar a ti próprio")
+
+    deleted = await db.fetchval(
+        "DELETE FROM utilizadores WHERE id=$1 RETURNING email", user_id
+    )
+    if deleted is None:
+        raise HTTPException(status_code=404, detail="Utilizador não encontrado")
+
+    await _log_audit(db, admin["id"], "delete_user", None, {"email": deleted})
+
+
+class AuditEntry(BaseModel):
+    id: int
+    admin_id: int
+    admin_email: str | None = None
+    acao: str
+    alvo_user_id: int | None = None
+    alvo_email: str | None = None
+    detalhes: dict | None = None
+    criado_em: datetime
+
+
+@router.get("/audit", response_model=list[AuditEntry])
+async def list_audit(
+    limit: int = 100,
+    admin: dict = Depends(require_admin),
+    db: asyncpg.Pool = Depends(get_db),
+) -> list[AuditEntry]:
+    limit = max(1, min(500, limit))
+    rows = await db.fetch(
+        """
+        SELECT a.id, a.admin_id, a.acao, a.alvo_user_id, a.detalhes, a.criado_em,
+               admin_u.email AS admin_email,
+               alvo_u.email AS alvo_email
+        FROM admin_audit_log a
+        LEFT JOIN utilizadores admin_u ON admin_u.id = a.admin_id
+        LEFT JOIN utilizadores alvo_u ON alvo_u.id = a.alvo_user_id
+        ORDER BY a.criado_em DESC
+        LIMIT $1
+        """,
+        limit,
+    )
+    import json
+    out = []
+    for r in rows:
+        d = dict(r)
+        det = d.get("detalhes")
+        if isinstance(det, str):
+            try:
+                d["detalhes"] = json.loads(det)
+            except Exception:
+                d["detalhes"] = None
+        out.append(AuditEntry(**d))
+    return out

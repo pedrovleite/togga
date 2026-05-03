@@ -26,6 +26,7 @@ class UserResponse(BaseModel):
     nome: str
     plano: str
     plano_ativo_ate: date | datetime | None = None
+    is_admin: bool = False
 
 
 class UserProfile(BaseModel):
