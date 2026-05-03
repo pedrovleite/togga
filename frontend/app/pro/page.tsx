@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ConfirmModal } from "../components/confirm-modal";
+import { usePublicConfig } from "../lib/use-config";
 
 const API_URL = "/api";
 
@@ -15,11 +16,27 @@ interface User {
 }
 
 export default function ProPage() {
+  const config = usePublicConfig();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(false);
   const [cancelLoading, setCancelLoading] = useState(false);
   const [showCancel, setShowCancel] = useState(false);
   const [message, setMessage] = useState("");
+
+  if (config?.beta_mode) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-16 text-center">
+        <h1 className="text-2xl font-bold">Em beta privado</h1>
+        <p className="mt-3 text-sm text-neutral-500">
+          O Togga está a ser testado por um grupo restrito. As subscrições
+          serão abertas brevemente.
+        </p>
+        <Link href="/" className="mt-6 inline-block text-sm underline">
+          ← Voltar
+        </Link>
+      </div>
+    );
+  }
 
   useEffect(() => {
     fetch(`${API_URL}/auth/me`, { credentials: "include" })

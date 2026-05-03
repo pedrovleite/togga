@@ -30,6 +30,10 @@ class Settings(BaseSettings):
     frontend_url: str = "http://localhost:3000"
     environment: str = "development"
 
+    # Beta mode: blocks public registration and Stripe checkout.
+    # Admins can still create users via /admin.
+    beta_mode: bool = False
+
     model_config = {
         "env_file": ("../.env", ".env"),
         "env_file_encoding": "utf-8",

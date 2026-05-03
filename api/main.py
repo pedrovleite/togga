@@ -66,3 +66,9 @@ app.include_router(alertas.router, prefix="/pro/alertas", tags=["pro"])
 @app.get("/")
 async def root():
     return {"name": "Togga API", "version": "1.0.0"}
+
+
+@app.get("/config")
+async def public_config():
+    """Public flags consumed by the frontend (no secrets)."""
+    return {"beta_mode": settings.beta_mode}

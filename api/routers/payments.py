@@ -16,6 +16,12 @@ async def checkout(
     db=Depends(get_db),
 ) -> CheckoutResponse:
     """Create a Stripe Checkout Session for Pro subscription."""
+    if settings.beta_mode:
+        raise HTTPException(
+            status_code=503,
+            detail="Subscrições indisponíveis durante o beta privado",
+        )
+
     if body.plano not in ("mensal", "anual"):
         raise HTTPException(status_code=400, detail="Plano inválido")
 

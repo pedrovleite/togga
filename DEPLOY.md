@@ -1,5 +1,8 @@
 # Togga — Guia de Deploy Produção
 
+> **Modo atual:** beta privado (8 advogadas testers).
+> Stripe e Resend não são necessários para o beta — ficam para a fase pública.
+
 ## Passo 1: VPS (5 min)
 
 1. Ir a https://www.hetzner.com/cloud
@@ -26,7 +29,11 @@
    - Criar A records para `@` e `www` → IP do VPS
    - SSL mode: **Full (Strict)**
 
-## Passo 3: Stripe (10 min)
+## Passo 3: Stripe — _PULAR (beta privado)_
+
+Em beta privado as subscrições estão bloqueadas (`BETA_MODE=true`). Saltar este passo.
+
+Quando avançares para fase pública:
 
 1. Criar conta em https://dashboard.stripe.com/register
 2. No Dashboard (em **test mode** para começar):
@@ -40,8 +47,13 @@
    - URL: `https://TEUDOMINIO/payments/webhook`
    - Events: `checkout.session.completed`, `invoice.paid`, `invoice.payment_failed`, `customer.subscription.deleted`
    - Anotar **Webhook signing secret:** `whsec_xxx`
+5. Definir `BETA_MODE=false` no `.env` e reiniciar o stack
 
-## Passo 4: Resend — Email (5 min)
+## Passo 4: Resend — _PULAR (beta privado)_
+
+Em beta privado o reset de password e os alertas de email não são necessários (8 testers, contacto direto WhatsApp). Saltar este passo.
+
+Quando avançares para fase pública:
 
 1. Criar conta em https://resend.com (grátis até 3000 emails/mês)
 2. Settings → API Keys → Create API Key → anotar `re_xxx`
@@ -72,7 +84,7 @@ cp .env.example .env
 nano .env
 ```
 
-Preencher com os valores reais:
+Preencher com os valores reais (versão **beta privado**):
 ```env
 POSTGRES_DB=togga
 POSTGRES_USER=postgres
@@ -84,16 +96,22 @@ MEILISEARCH_URL=http://meilisearch:7700
 
 REDIS_URL=redis://redis:6379
 
-STRIPE_SECRET_KEY=sk_test_xxx
-STRIPE_WEBHOOK_SECRET=whsec_xxx
-STRIPE_PRICE_MENSAL=price_xxx
-STRIPE_PRICE_ANUAL=price_xxx
+# Stripe — vazio em beta (BETA_MODE=true bloqueia checkout)
+STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=
+STRIPE_PRICE_MENSAL=
+STRIPE_PRICE_ANUAL=
 
-RESEND_API_KEY=re_xxx
-EMAIL_FROM=alertas@teudominio.pt
+# Resend — vazio em beta (sem reset password / alertas)
+RESEND_API_KEY=
+EMAIL_FROM=alertas@togga.pt
 
-FRONTEND_URL=https://teudominio.pt
+FRONTEND_URL=https://togga.pt
 ENVIRONMENT=production
+
+# Beta privado: bloqueia /auth/register e /payments/checkout
+# Admins continuam a poder criar contas via /admin
+BETA_MODE=true
 ```
 
 Para gerar passwords/chaves aleatórias:
@@ -161,7 +179,39 @@ crontab -e
 0 3 1 * * certbot renew --quiet && cp /etc/letsencrypt/live/teudominio.pt/*.pem /opt/togga/nginx/certs/ && docker compose -f /opt/togga/docker-compose.prod.yml restart nginx
 ```
 
-## Passo 8: Scrape completo em background
+## Passo 8: Criar conta admin + contas tester (beta)
+
+> Como `BETA_MODE=true` bloqueia `/auth/register`, o admin tem de ser criado via SQL direto e a partir daí ele cria as outras contas no painel `/admin`.
+
+**8.1. Criar a conta admin diretamente na DB**
+
+Gerar hash bcrypt da password (no VPS, dentro do container API):
+```bash
+docker compose -f docker-compose.prod.yml exec api python -c \
+  "from services.auth_service import hash_password; print(hash_password('PASSWORD_FORTE'))"
+```
+
+Inserir o utilizador admin:
+```bash
+docker compose -f docker-compose.prod.yml exec db psql -U postgres -d togga -c \
+  "INSERT INTO utilizadores (email, nome, password_hash, plano, is_admin) VALUES ('togga.law@gmail.com', 'Togga', '<HASH_DO_COMANDO_ANTERIOR>', 'pro', true);"
+```
+
+**8.2. Criar as 8 contas tester via /admin**
+
+1. Aceder a `https://togga.pt/auth/login` e entrar com `togga.law@gmail.com`
+2. Clicar no badge **ADMIN** no header → `/admin`
+3. **+ Criar utilizador** para cada uma das 8 advogadas:
+   - Email + nome + password (anotar para enviar)
+   - **Plano:** `pro`
+   - **Ativo até:** data ~6 meses no futuro
+   - is_admin: false
+4. Enviar credenciais por WhatsApp
+
+**8.3. Reset de password**
+Se uma tester perder a password, no `/admin` → Editar → preencher "Nova password".
+
+## Passo 9: Scrape completo em background
 
 ```bash
 cd /opt/togga
@@ -182,7 +232,7 @@ crontab -e
 0 */4 * * * cd /opt/togga && docker compose -f docker-compose.prod.yml --profile crawl run --rm crawler python -m scripts.index_meilisearch --full
 ```
 
-## Passo 9: Daily update (crontab)
+## Passo 10: Daily update (crontab)
 
 ```bash
 crontab -e
@@ -190,38 +240,49 @@ crontab -e
 0 6 * * * cd /opt/togga && docker compose -f docker-compose.prod.yml --profile crawl run --rm crawler python -m scripts.daily_update
 ```
 
-## Resumo de custos
+## Resumo de custos (beta privado)
 
 | Serviço | Custo |
 |---------|-------|
 | Hetzner CX32 | ~€7/mês |
 | Domínio .pt | ~€15/ano (~€1.25/mês) |
-| Stripe | 1.4% + €0.25 por transação |
-| Resend | Grátis (até 3000 emails/mês) |
 | Cloudflare | Grátis |
-| **Total fixo** | **~€8.25/mês** |
+| **Total fixo (beta)** | **~€8.25/mês** |
+
+Quando passar a fase pública, somar:
+- Stripe: 1.4% + €0.25 por transação
+- Resend: grátis até 3000 emails/mês
 
 ## Estado atual
 
 - [x] SSH key gerada (ed25519, pedro@togga.pt)
 - [x] Código 100% production-ready
+- [x] Epic 9 (painel admin) completo — gestão de utilizadores via UI
+- [x] Modo beta (`BETA_MODE=true` bloqueia registo e checkout)
 - [x] Docker compose prod configurado
-- [x] Guia de deploy documentado
+- [x] Guia de deploy atualizado para beta privado
 - [ ] **Verificar questão legal KPMG** ⚠️ — em standby até confirmação
 
-## Checklist de deploy (quando avançar)
+## Checklist de deploy beta privado (8 testers)
 
-- [ ] Criar conta Hetzner + VPS (CX22, Ubuntu 24.04, ~€4/mês)
-- [ ] Comprar domínio (togga.pt ou alternativa)
+- [ ] Criar conta Hetzner + VPS (CX32, Ubuntu 24.04, ~€7/mês)
+- [ ] Comprar domínio (togga.pt)
 - [ ] Configurar DNS (A records → IP do VPS)
 - [ ] SSH para o VPS e instalar Docker
-- [ ] Clonar repo + configurar `.env` de produção
-- [ ] Criar conta Stripe + produtos (€2/mês, €20/ano)
-- [ ] Criar conta Resend + verificar domínio (emails)
+- [ ] Clonar repo + configurar `.env` (com `BETA_MODE=true`, sem chaves Stripe/Resend)
 - [ ] Executar `init-production.sh`
 - [ ] Configurar HTTPS com Certbot
+- [ ] Criar conta admin (`togga.law@gmail.com`) via SQL
+- [ ] Criar 8 contas Pro via `/admin` (passo 8.2)
+- [ ] Enviar credenciais às advogadas por WhatsApp
+- [ ] Crontab: daily update + re-index Meili + certbot renew
+
+## Checklist de transição beta → público (depois)
+
+- [ ] Criar conta Stripe + produtos (€2/mês, €20/ano) + webhook
+- [ ] Criar conta Resend + verificar domínio
+- [ ] Atualizar `.env`: chaves Stripe + Resend + `BETA_MODE=false`
+- [ ] Reiniciar stack
 - [ ] Configurar Stripe webhook para o domínio real
-- [ ] Scrape completo em background
-- [ ] Crontab (daily update + re-index + certbot renew)
-- [ ] Testar registo, login, pesquisa, pagamento
-- [ ] Mudar Stripe de test mode para live mode
+- [ ] Testar registo público, pagamento end-to-end (test mode)
+- [ ] Mudar Stripe test mode → live mode

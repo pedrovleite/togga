@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import Link from "next/link";
+import { Footer } from "./components/footer";
 import { ThemeToggle } from "./components/theme-toggle";
 import { UserMenu } from "./components/user-menu";
 import "./globals.css";
@@ -84,24 +85,7 @@ export default function RootLayout({
 
         <main className="flex-1">{children}</main>
 
-        <footer className="border-t border-neutral-200 dark:border-neutral-800">
-          <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-6 text-sm text-neutral-500">
-            <p>Dados de dgsi.pt</p>
-            <div className="flex gap-4">
-              <Link href="/pro" className="hover:text-foreground">
-                Pro
-              </Link>
-              <a
-                href="https://dgsi.pt"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-foreground"
-              >
-                DGSI
-              </a>
-            </div>
-          </div>
-        </footer>
+        <Footer />
       </body>
     </html>
   );

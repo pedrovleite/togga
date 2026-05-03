@@ -73,6 +73,8 @@ export function UserFormModal({
     if (!isEdit) {
       values.email = email;
       values.password = password;
+    } else if (password) {
+      values.password = password;
     }
     await onSubmit(values);
     setSubmitting(false);
@@ -91,28 +93,28 @@ export function UserFormModal({
 
         <div className="mt-4 space-y-3">
           {!isEdit && (
-            <>
-              <Field label="Email">
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className={inputCls}
-                />
-              </Field>
-              <Field label="Password (≥ 8 chars)">
-                <input
-                  type="text"
-                  required
-                  minLength={8}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className={inputCls}
-                />
-              </Field>
-            </>
+            <Field label="Email">
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className={inputCls}
+              />
+            </Field>
           )}
+
+          <Field label={isEdit ? "Nova password (vazio = manter)" : "Password (≥ 8 chars)"}>
+            <input
+              type="text"
+              required={!isEdit}
+              minLength={isEdit ? undefined : 8}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className={inputCls}
+              placeholder={isEdit ? "Deixar vazio para manter" : ""}
+            />
+          </Field>
 
           <Field label="Nome">
             <input

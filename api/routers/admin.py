@@ -49,6 +49,7 @@ class AdminUserUpdate(BaseModel):
     plano: str | None = None
     plano_ativo_ate: date | None = None
     is_admin: bool | None = None
+    password: str | None = None
 
 
 async def _log_audit(
@@ -222,6 +223,11 @@ async def update_user(
     if body.is_admin is not None:
         params.append(body.is_admin)
         sets.append(f"is_admin = ${len(params)}")
+    if body.password is not None:
+        if len(body.password) < 8:
+            raise HTTPException(status_code=400, detail="Password mínima 8 caracteres")
+        params.append(hash_password(body.password))
+        sets.append(f"password_hash = ${len(params)}")
 
     if not sets:
         raise HTTPException(status_code=400, detail="Nada para atualizar")
@@ -238,10 +244,10 @@ async def update_user(
     if row is None:
         raise HTTPException(status_code=404, detail="Utilizador não encontrado")
 
-    await _log_audit(
-        db, admin["id"], "update_user", user_id,
-        body.model_dump(exclude_none=True, mode="json"),
-    )
+    audit_payload = body.model_dump(exclude_none=True, mode="json")
+    if "password" in audit_payload:
+        audit_payload["password"] = "***changed***"
+    await _log_audit(db, admin["id"], "update_user", user_id, audit_payload)
     return AdminUserRow(**dict(row))
 
 

@@ -3,16 +3,38 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { usePublicConfig } from "../../lib/use-config";
 
 const API_URL = "/api";
 
 export default function RegisterPage() {
   const router = useRouter();
+  const config = usePublicConfig();
   const [nome, setNome] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  if (config?.beta_mode) {
+    return (
+      <div className="flex flex-1 items-center justify-center px-4 py-16">
+        <div className="w-full max-w-sm text-center">
+          <h1 className="text-2xl font-bold">Beta privado</h1>
+          <p className="mt-3 text-sm text-neutral-500">
+            O Togga está em fase de testes fechada. O registo público está
+            temporariamente indisponível.
+          </p>
+          <Link
+            href="/auth/login"
+            className="mt-6 inline-block text-sm font-medium underline"
+          >
+            Já tem conta? Entrar →
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

@@ -1,0 +1,31 @@
+"use client";
+
+import Link from "next/link";
+import { usePublicConfig } from "../lib/use-config";
+
+export function Footer() {
+  const config = usePublicConfig();
+
+  return (
+    <footer className="border-t border-neutral-200 dark:border-neutral-800">
+      <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-6 text-sm text-neutral-500">
+        <p>Dados de dgsi.pt</p>
+        <div className="flex gap-4">
+          {!config?.beta_mode && (
+            <Link href="/pro" className="hover:text-foreground">
+              Pro
+            </Link>
+          )}
+          <a
+            href="https://dgsi.pt"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-foreground"
+          >
+            DGSI
+          </a>
+        </div>
+      </div>
+    </footer>
+  );
+}

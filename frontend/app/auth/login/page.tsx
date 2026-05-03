@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { usePublicConfig } from "../../lib/use-config";
 
 const API_URL = "/api";
 
 export default function LoginPage() {
   const router = useRouter();
+  const config = usePublicConfig();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -99,15 +101,17 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <p className="mt-4 text-center text-sm text-neutral-500">
-          Ainda não tem conta?{" "}
-          <Link
-            href="/auth/register"
-            className="font-medium text-foreground hover:underline"
-          >
-            Registar
-          </Link>
-        </p>
+        {!config?.beta_mode && (
+          <p className="mt-4 text-center text-sm text-neutral-500">
+            Ainda não tem conta?{" "}
+            <Link
+              href="/auth/register"
+              className="font-medium text-foreground hover:underline"
+            >
+              Registar
+            </Link>
+          </p>
+        )}
       </div>
     </div>
   );
