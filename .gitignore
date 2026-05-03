@@ -48,4 +48,4 @@ backups/
 *.sql.gz
 
 # Phoenix output (generated)
-# _phoenix-output/
+
