@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 const API_URL = "/api";
@@ -15,6 +15,7 @@ interface User {
 
 export function UserMenu() {
   const router = useRouter();
+  const pathname = usePathname();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -24,7 +25,7 @@ export function UserMenu() {
       .then((data) => setUser(data))
       .catch(() => null)
       .finally(() => setLoading(false));
-  }, []);
+  }, [pathname]);
 
   async function handleLogout() {
     await fetch(`${API_URL}/auth/logout`, {
