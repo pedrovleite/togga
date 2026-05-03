@@ -172,7 +172,7 @@ export default function ProPage() {
               <div className="rounded-xl border border-neutral-200 p-5 dark:border-neutral-800">
                 <p className="text-sm text-neutral-500">Mensal</p>
                 <p className="mt-1 text-3xl font-bold">
-                  3.90€<span className="text-base font-normal text-neutral-400">/mês</span>
+                  —,—€<span className="text-base font-normal text-neutral-400">/mês</span>
                 </p>
                 <button
                   onClick={() => handleCheckout("mensal")}
@@ -183,14 +183,9 @@ export default function ProPage() {
                 </button>
               </div>
               <div className="rounded-xl border-2 border-amber-400 p-5 dark:border-amber-600">
-                <div className="flex items-center gap-2">
-                  <p className="text-sm text-neutral-500">Anual</p>
-                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-900 dark:text-amber-300">
-                    2 meses grátis
-                  </span>
-                </div>
+                <p className="text-sm text-neutral-500">Anual</p>
                 <p className="mt-1 text-3xl font-bold">
-                  39€<span className="text-base font-normal text-neutral-400">/ano</span>
+                  —,—€<span className="text-base font-normal text-neutral-400">/ano</span>
                 </p>
                 <button
                   onClick={() => handleCheckout("anual")}
