@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 
 const TRIBUNAIS = [
   "STJ", "STA", "TC", "TCON",
@@ -9,15 +9,25 @@ const TRIBUNAIS = [
   "TCAS", "TCAN",
 ];
 
-export function SearchBar({
-  defaultValue = "",
-  autoFocus = true,
-  showTribunais = false,
-}: {
+interface SearchBarProps {
   defaultValue?: string;
   autoFocus?: boolean;
   showTribunais?: boolean;
-}) {
+}
+
+export function SearchBar(props: SearchBarProps) {
+  return (
+    <Suspense fallback={<div className="h-14 w-full rounded-xl bg-neutral-100 dark:bg-neutral-900" />}>
+      <SearchBarInner {...props} />
+    </Suspense>
+  );
+}
+
+function SearchBarInner({
+  defaultValue = "",
+  autoFocus = true,
+  showTribunais = false,
+}: SearchBarProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [query, setQuery] = useState(defaultValue);
