@@ -19,7 +19,7 @@ CREATE TABLE public.acordaos (
     relator         VARCHAR(200),
     votacao         VARCHAR(200),
     meio_processual VARCHAR(200),
-    decisao_resumo  VARCHAR(500),
+    decisao_resumo  TEXT,
     area_tematica   VARCHAR(100),
     seccao          VARCHAR(100),
     n_convencional  VARCHAR(100),
@@ -36,7 +36,7 @@ CREATE TABLE public.acordaos (
     legislacao_comunitaria   TEXT,
 
     -- Metadados de scraping
-    url_original    VARCHAR(500) NOT NULL UNIQUE,
+    url_original    TEXT NOT NULL UNIQUE,
     doc_id          VARCHAR(64),
     hash_conteudo   VARCHAR(64),
     criado_em       TIMESTAMP DEFAULT NOW(),
