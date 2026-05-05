@@ -72,7 +72,7 @@ export default async function SearchPage({
             href="/pro"
             className="mt-4 inline-block rounded-lg bg-amber-600 px-6 py-2 text-sm font-medium text-white transition hover:bg-amber-500"
           >
-            Ver plano Pro — 3.90€/mês
+            Ver plano Pro
           </Link>
         </div>
       )}

@@ -114,7 +114,7 @@ const SECOES: { titulo: string; faqs: FAQ[] }[] = [
       {
         pergunta: "O que inclui o plano Pro?",
         resposta:
-          "Pesquisas ilimitadas, download em PDF e DOCX, coleções, anotações privadas e acesso a todos os filtros avançados. Custa 3.90\u20AC/mês ou 39\u20AC/ano.",
+          "Pesquisas ilimitadas, download em PDF e DOCX, coleções, anotações privadas e acesso a todos os filtros avançados. Preços a anunciar.",
       },
       {
         pergunta: "Como cancelo a subscrição?",
