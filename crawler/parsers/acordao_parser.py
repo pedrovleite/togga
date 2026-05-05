@@ -30,8 +30,10 @@ FIELD_MAP = {
     "data do acórdão:": "data_sessao",
     "data da decisão sumária": "data_sessao",
     "data da decisão sumária:": "data_sessao",
-    "data": "data_sessao",
-    "data:": "data_sessao",
+    # NOTE: do not alias the bare label "data" — some acórdãos contain
+    # nested tables in the texto integral with columns like
+    # "Data | Meio pagamento" that would otherwise overwrite the real
+    # data_sessao with garbage strings.
     "votação": "votacao",
     "votação:": "votacao",
     "votacao": "votacao",
@@ -169,11 +171,20 @@ def parse_acordao(raw_body: bytes, tribunal: str) -> Optional[dict]:
 
     # Post-processing
 
-    # Parse date: DGSI uses MM/DD/YYYY format
+    # Parse date: DGSI uses MM/DD/YYYY format. If parsing fails, set to
+    # None — otherwise the raw garbage string would propagate to the
+    # SQL INSERT and crash on the DATE column (saw "Meio pagamento" land
+    # in this field on a few TCAN acórdãos with mis-aligned HTML).
     if data["data_sessao"]:
         parsed = parse_date(data["data_sessao"])
         if parsed:
             data["data_sessao"] = parsed
+        else:
+            logger.warning(
+                "Acordao %s/%s has unparseable data_sessao %r; setting to NULL.",
+                data.get("tribunal"), data.get("processo"), data["data_sessao"],
+            )
+            data["data_sessao"] = None
 
     # Normalize relator name
     if data["relator"]:
