@@ -17,7 +17,7 @@ export function Footer() {
             </Link>
           )}
           <a
-            href="https://dgsi.pt"
+            href="https://www.dgsi.pt/"
             target="_blank"
             rel="noopener noreferrer"
             className="hover:text-foreground"
