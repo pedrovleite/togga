@@ -68,6 +68,8 @@ services:
       EMAIL_FROM: ${EMAIL_FROM}
       FRONTEND_URL: ${FRONTEND_URL}
       ENVIRONMENT: production
+      BETA_MODE: ${BETA_MODE}
+      SESSION_EXPIRY_DAYS: ${SESSION_EXPIRY_DAYS}
     depends_on:
       db:
         condition: service_healthy
