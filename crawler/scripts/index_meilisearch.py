@@ -136,8 +136,14 @@ def configure_index(client):
 
 
 def fetch_acordaos(conn):
-    """Fetch all acordaos with their descritores from PostgreSQL."""
-    cursor = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    """Fetch all acordaos with their descritores from PostgreSQL.
+
+    Uses a server-side (named) cursor so rows stream in batches of
+    BATCH_SIZE instead of being buffered into the client process — the
+    full table can run into hundreds of MB once texto_integral is included.
+    """
+    cursor = conn.cursor(name="acordaos_index", cursor_factory=psycopg2.extras.RealDictCursor)
+    cursor.itersize = BATCH_SIZE
     cursor.execute(QUERY)
 
     while True:

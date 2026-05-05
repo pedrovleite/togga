@@ -72,7 +72,8 @@
       "Bash(sed -i 's/<hr>/<hr\\\\/>/g' arquitetura/arquitetura.md produto/prd.md)",
       "Bash(grep -v '```')",
       "WebSearch",
-      "Bash(ls /c/dev/togga/frontend/app/favicon*)"
+      "Bash(ls /c/dev/togga/frontend/app/favicon*)",
+      "Bash(ssh *)"
     ]
   }
 }
