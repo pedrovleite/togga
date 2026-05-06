@@ -6,6 +6,30 @@ Tudo o que precisas de fazer para abrir o Togga ao público depois do beta priva
 
 ---
 
+## Estado atual (2026-05-06)
+
+**✅ Já feito (não precisa repetir):**
+- Hardening de segurança: ufw, fail2ban, SSH key-only, unattended-upgrades
+- Headers HTTP: CSP, Permissions-Policy, HSTS, X-Frame-Options, server fingerprint hidden — securityheaders.com nota A
+- Dependabot multi-ecosystem (npm, pip api/crawler, docker, github-actions) com PRs semanais
+- Auditorias: npm audit fix (DOMPurify), pip-audit (API: 0 vulns; crawler: 2 sem caminho de exploit)
+- Monitoring: UptimeRobot (5 min HTTPS) + healthchecks.io (4 cron pings) com email para `togga.law@gmail.com`
+- Admin: `/admin/users`, `/admin/audit`, `/admin/logs` — gestão sem SSH
+- Backups Postgres locais diários (4h, 7 dias retenção)
+- Cron jobs com auditoria visível em `/admin/audit`
+
+**❌ Bloqueia LAUNCH público (precisa Mariana):**
+- RGPD: Política de Privacidade, Termos, Cookies banner, Direito ao esquecimento (ver §6 abaixo)
+
+**❌ Pendente (custo recorrente €3.20/mês):**
+- Backup offsite (Hetzner Storage Box) — recomendado quando houver users a pagar Pro
+
+**⏳ Pendente (zero custo, faz quando quiseres):**
+- Stripe + Resend signup (passos 2 e 3 abaixo)
+- Recolher feedback testers (passo 1 abaixo)
+
+---
+
 ## 1. Recolher feedback do beta e iterar
 
 - [ ] Compilar feedback das 8 advogadas (WhatsApp → notas)
