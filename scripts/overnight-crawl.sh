@@ -16,7 +16,10 @@ END=$(date -d "tomorrow 06:00" +%s)
 TOTAL=$((END - NOW))
 PER_SPIDER=$((TOTAL / ${#SPIDERS[@]}))
 
-echo "=== $(date) Overnight crawl: janela total ${TOTAL}s ($((TOTAL/60)) min), ~${PER_SPIDER}s ($((PER_SPIDER/60)) min) por spider ==="
+START=$(date +%s)
+COUNT_BEFORE=$(docker compose -f docker-compose.prod.yml exec -T db psql -U postgres -d togga -t -A -c "SELECT COUNT(*) FROM acordaos;" | tr -d '[:space:]')
+
+echo "=== $(date) Overnight crawl: janela total ${TOTAL}s ($((TOTAL/60)) min), ~${PER_SPIDER}s ($((PER_SPIDER/60)) min) por spider — db: $COUNT_BEFORE acórdãos ==="
 
 for s in "${SPIDERS[@]}"; do
   NOW=$(date +%s)
@@ -42,4 +45,12 @@ echo "=== $(date) Re-indexing Meilisearch (incremental) ==="
 docker compose -f docker-compose.prod.yml --profile crawl run --rm crawler \
   python -m scripts.index_meilisearch 2>&1 | tail -3
 
-echo "=== $(date) DONE ==="
+ELAPSED=$(( $(date +%s) - START ))
+COUNT_AFTER=$(docker compose -f docker-compose.prod.yml exec -T db psql -U postgres -d togga -t -A -c "SELECT COUNT(*) FROM acordaos;" | tr -d '[:space:]')
+NOVOS=$(( COUNT_AFTER - COUNT_BEFORE ))
+
+echo "=== $(date) DONE — total ${ELAPSED}s, +${NOVOS} novos (db: $COUNT_AFTER) ==="
+
+docker compose -f docker-compose.prod.yml exec -T db psql -U postgres -d togga -c \
+  "INSERT INTO admin_audit_log (admin_id, acao, detalhes) VALUES (NULL, 'system_overnight_crawl', '{\"duracao_seg\": $ELAPSED, \"novos\": $NOVOS, \"total\": $COUNT_AFTER}'::jsonb);" \
+  > /dev/null 2>&1 || true

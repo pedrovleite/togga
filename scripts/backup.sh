@@ -26,4 +26,11 @@ fi
 # Retention
 find "$BACKUP_DIR" -name 'togga_*.sql.gz' -mtime +$RETENTION_DAYS -delete
 
-echo "[backup] OK: $OUT ($(du -h "$OUT" | cut -f1))"
+SIZE_BYTES=$(stat -c%s "$OUT")
+SIZE_HUMAN=$(du -h "$OUT" | cut -f1)
+echo "[backup] OK: $OUT ($SIZE_HUMAN)"
+
+# Audit log entry (system event, admin_id NULL)
+docker compose -f "$COMPOSE_FILE" exec -T db psql -U postgres -d togga -c \
+  "INSERT INTO admin_audit_log (admin_id, acao, detalhes) VALUES (NULL, 'system_backup', '{\"file\": \"$(basename "$OUT")\", \"size_bytes\": $SIZE_BYTES}'::jsonb);" \
+  > /dev/null 2>&1 || true

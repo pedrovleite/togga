@@ -12,7 +12,10 @@ cd /opt/togga
 SPIDERS=(stj sta tc tcon trl trp trc trg tre tcas tcan)
 START=$(date +%s)
 
-echo "=== $(date) Daily update starting ==="
+# Snapshot count before
+COUNT_BEFORE=$(docker compose -f docker-compose.prod.yml exec -T db psql -U postgres -d togga -t -A -c "SELECT COUNT(*) FROM acordaos;" | tr -d '[:space:]')
+
+echo "=== $(date) Daily update starting (db: $COUNT_BEFORE acórdãos) ==="
 
 for s in "${SPIDERS[@]}"; do
   echo "--- $(date) $s (update mode) ---"
@@ -28,4 +31,10 @@ docker compose -f docker-compose.prod.yml --profile crawl run --rm crawler \
   python -m scripts.index_meilisearch 2>&1 | tail -3
 
 ELAPSED=$(( $(date +%s) - START ))
-echo "=== $(date) DONE — total ${ELAPSED}s ($((ELAPSED/60)) min) ==="
+COUNT_AFTER=$(docker compose -f docker-compose.prod.yml exec -T db psql -U postgres -d togga -t -A -c "SELECT COUNT(*) FROM acordaos;" | tr -d '[:space:]')
+NOVOS=$(( COUNT_AFTER - COUNT_BEFORE ))
+echo "=== $(date) DONE — total ${ELAPSED}s ($((ELAPSED/60)) min), +${NOVOS} novos ==="
+
+docker compose -f docker-compose.prod.yml exec -T db psql -U postgres -d togga -c \
+  "INSERT INTO admin_audit_log (admin_id, acao, detalhes) VALUES (NULL, 'system_daily_update', '{\"duracao_seg\": $ELAPSED, \"novos\": $NOVOS, \"total\": $COUNT_AFTER}'::jsonb);" \
+  > /dev/null 2>&1 || true

@@ -8,7 +8,7 @@ const API_URL = "/api";
 
 interface AuditEntry {
   id: number;
-  admin_id: number;
+  admin_id: number | null;
   admin_email: string | null;
   acao: string;
   alvo_user_id: number | null;
@@ -74,7 +74,13 @@ export default function AdminAuditPage() {
             >
               <div className="flex items-baseline justify-between">
                 <div className="text-sm">
-                  <span className="font-mono text-xs text-neutral-500">{e.admin_email || `#${e.admin_id}`}</span>
+                  {e.admin_id === null ? (
+                    <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-700 dark:bg-blue-900 dark:text-blue-300">
+                      SISTEMA
+                    </span>
+                  ) : (
+                    <span className="font-mono text-xs text-neutral-500">{e.admin_email || `#${e.admin_id}`}</span>
+                  )}
                   {" "}
                   <span className="font-medium">{actionLabel(e.acao)}</span>
                   {e.alvo_email && (
@@ -106,6 +112,10 @@ function actionLabel(acao: string): string {
     case "create_user": return "criou";
     case "update_user": return "atualizou";
     case "delete_user": return "apagou";
+    case "system_overnight_crawl": return "backfill noturno";
+    case "system_daily_update": return "update diário";
+    case "system_backup": return "backup da DB";
+    case "system_meili_reindex": return "reindexou Meilisearch";
     default: return acao;
   }
 }

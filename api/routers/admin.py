@@ -271,7 +271,7 @@ async def delete_user(
 
 class AuditEntry(BaseModel):
     id: int
-    admin_id: int
+    admin_id: int | None = None  # NULL means a system event (cron jobs)
     admin_email: str | None = None
     acao: str
     alvo_user_id: int | None = None
