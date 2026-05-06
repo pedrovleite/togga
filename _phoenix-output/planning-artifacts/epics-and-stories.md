@@ -20,6 +20,7 @@ Epic 6: Auth e Contas de Utilizador      (Semana 7)     — 5 stories
 Epic 7: Pagamentos (Stripe)              (Semana 7-8)   — 4 stories
 Epic 8: SEO, Analytics e Deploy          (Semana 8)     — 5 stories
 Epic 9: Painel de Administração          (pós-MVP)      — 5 stories
+Epic 10: Hardening & Conformidade        (pré-LAUNCH)   — 8 stories
 ```
 
 ### Grafo de Dependências (Epics)
@@ -908,6 +909,155 @@ Epic 1 (Infra)
 
 **Complexity:** S
 **Dependencies:** 9.2
+
+---
+
+## Epic 10: Hardening Operacional & Conformidade
+
+> Tudo o que falta entre "beta privado a 8 testers conhecidas" e "aberto ao público com confiança". Auditoria de segurança feita após o deploy beta identificou estes itens.
+
+**Motivação:** o beta privado a 8 advogadas amigas tolera lacunas — todas as testers são conhecidas, sem dados sensíveis públicos, sem obrigações comerciais. O LAUNCH público dispara obrigações RGPD, expõe a app a tráfego anónimo, e exige resiliência de infra. Este épico fecha esses gaps.
+
+**Priorização:** ordenado para fechar primeiro o que **não tem custos monetários extras** (sem subscrições novas, sem upgrades de VPS), seguido pelo que tem custo recorrente.
+
+---
+
+### 🟢 Sem custos extras (prioridade alta)
+
+#### Story 10.1: RGPD — Política de Privacidade e Termos de Utilização
+
+**As a** utilizador, **I want** ler como os meus dados são tratados, **so that** sei o que estou a aceitar.
+
+**Acceptance Criteria:**
+- [ ] Página `/privacidade` com conteúdo redigido pela Mariana (titular legal)
+- [ ] Página `/termos` com termos de utilização
+- [ ] Links no footer (substituem outros ou adicionam)
+- [ ] Sitemap inclui ambas
+
+**Complexity:** S (4h conteúdo Mariana + 1h frontend)
+**Dependencies:** Mariana redige o conteúdo
+
+---
+
+#### Story 10.2: RGPD — Consentimento no registo + cookies banner
+
+**As a** utilizador, **I want** ser informado e dar consentimento explícito, **so that** estou em conformidade RGPD.
+
+**Acceptance Criteria:**
+- [ ] Checkbox "Aceito os termos e a política de privacidade" no `/auth/register` (obrigatório)
+- [ ] Banner discreto na primeira visita: "Usamos cookies funcionais (sessão). Sem tracking." com botão "OK"
+- [ ] Localização do consentimento gravada em `utilizadores.consentimento_em` (TIMESTAMP) na inscrição
+- [ ] Migração para a coluna nova
+
+**Complexity:** S
+**Dependencies:** 10.1
+
+---
+
+#### Story 10.3: RGPD — Exportar e apagar dados (direito ao esquecimento)
+
+**As a** utilizador, **I want** descarregar os meus dados ou apagar a conta, **so that** exerço os meus direitos RGPD.
+
+**Acceptance Criteria:**
+- [ ] Endpoint `GET /auth/me/export` — retorna JSON com perfil, coleções, anotações, histórico de pesquisa
+- [ ] Endpoint `DELETE /auth/me` — apaga conta + cascade nas tabelas Pro
+- [ ] Confirmação dupla na UI (texto livre "APAGAR")
+- [ ] Página `/conta` com os dois botões + aviso
+
+**Complexity:** M
+**Dependencies:** 10.1
+
+---
+
+#### Story 10.4: Monitoring básico — uptime + alertas de cron
+
+**As a** operador, **I want** ser alertado se o site cair ou um cron falhar, **so that** posso reagir em vez de descobrir pelas testers.
+
+**Acceptance Criteria:**
+- [ ] Conta UptimeRobot (grátis) com check de https://togga.pt a cada 5min
+- [ ] Email alert se status != 200 por > 2 ciclos
+- [ ] `MAILTO=togga.law@gmail.com` em `/etc/cron.d/togga-*` para receber falhas
+- [ ] Documentar no DEPLOY.md
+
+**Complexity:** S
+
+---
+
+#### Story 10.5: Auditoria de dependências
+
+**As a** operador, **I want** ver vulnerabilidades conhecidas nas libs, **so that** atualizo antes de exposições.
+
+**Acceptance Criteria:**
+- [ ] Correr `npm audit` no frontend e fixar high/critical
+- [ ] Correr `pip-audit` na API e fixar high/critical
+- [ ] Adicionar GitHub Dependabot (grátis para repos privados) com PR semanal
+- [ ] Documentar processo no `CONTRIBUTING.md` ou similar
+
+**Complexity:** S
+
+---
+
+#### Story 10.6: Hardening de headers HTTP
+
+**As a** operador, **I want** headers de segurança restritivos, **so that** mitigo XSS, clickjacking, MIME sniffing.
+
+**Acceptance Criteria:**
+- [ ] CSP (`Content-Security-Policy`) restritivo no nginx, com whitelist explícita de scripts/fonts/images
+- [ ] `Permissions-Policy` para desligar APIs que não usamos (camera, microphone, geolocation, payment)
+- [ ] Atualizar `Referrer-Policy` para `strict-origin-when-cross-origin` (já está)
+- [ ] Validar com [securityheaders.com](https://securityheaders.com) → mínimo nota A
+
+**Complexity:** S
+
+---
+
+#### Story 10.7: Logs / observabilidade local
+
+**As a** operador, **I want** ver erros e métricas básicas sem SSH, **so that** debug é mais rápido.
+
+**Acceptance Criteria:**
+- [ ] Logs do uvicorn redirecionados para ficheiro com rotação (`logrotate`)
+- [ ] Endpoint `/admin/logs?service=api&lines=200` (read-only, admin-only) que faz `tail` de cada serviço
+- [ ] Frontend em `/admin/logs` com dropdown de serviço (api / frontend / nginx / overnight)
+- [ ] Logs com mais de 30 dias apagados automaticamente
+
+**Complexity:** M
+**Dependencies:** Epic 9
+
+---
+
+### 🟡 Com custos recorrentes (prioridade pós-LAUNCH)
+
+#### Story 10.8: Backup offsite
+
+**As a** operador, **I want** backups fora do VPS, **so that** se o VPS for completamente perdido (incêndio, hack, erro) não perco dados.
+
+**Acceptance Criteria:**
+- [ ] Subscrever Hetzner Storage Box BX11 (~€3.20/mês, 1TB)
+- [ ] Sync diário de `/var/backups/togga/` com `rclone` ou `borg` (cifrado)
+- [ ] Crontab adicional 5h, depois do backup local das 4h
+- [ ] Testar restore num VPS de staging
+
+**Complexity:** M
+**Cost:** **~€3.20/mês**
+
+---
+
+## Roadmap sugerido
+
+**Antes de abrir o LAUNCH público (obrigatório):**
+1. Story 10.1 (privacidade + termos)
+2. Story 10.2 (consentimento)
+3. Story 10.3 (direito ao esquecimento)
+4. Story 10.6 (CSP headers)
+
+**Em simultâneo, qualquer altura:**
+- Story 10.4 (uptime monitoring)
+- Story 10.5 (npm/pip audit + Dependabot)
+
+**Quando houver utilizadores reais a pagar:**
+- Story 10.7 (logs no admin)
+- Story 10.8 (backup offsite)
 
 ---
 
