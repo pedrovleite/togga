@@ -23,6 +23,10 @@ if [ ! -s "$OUT" ]; then
     exit 1
 fi
 
+# Sensitive content (password hashes, session tokens, user emails,
+# private notes) — keep readable by root only.
+chmod 600 "$OUT"
+
 # Retention
 find "$BACKUP_DIR" -name 'togga_*.sql.gz' -mtime +$RETENTION_DAYS -delete
 
