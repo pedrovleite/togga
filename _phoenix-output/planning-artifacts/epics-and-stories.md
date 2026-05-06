@@ -974,10 +974,10 @@ Epic 1 (Infra)
 **As a** operador, **I want** ser alertado se o site cair ou um cron falhar, **so that** posso reagir em vez de descobrir pelas testers.
 
 **Acceptance Criteria:**
-- [ ] Conta UptimeRobot (grátis) com check de https://togga.pt a cada 5min
-- [ ] Email alert se status != 200 por > 2 ciclos
-- [ ] `MAILTO=togga.law@gmail.com` em `/etc/cron.d/togga-*` para receber falhas
-- [ ] Documentar no DEPLOY.md
+- [x] Conta UptimeRobot (grátis) com check de https://togga.pt a cada 5min + email alert
+- [x] Cada cron pinga healthchecks.io (start + exit code) — alerta se cron não correr
+- [x] 4 checks healthchecks.io: overnight, backup, daily-update, certbot-renew
+- [x] `HC_PING_URL` env var nos 4 cron files; scripts no-op se vazio
 
 **Complexity:** S
 
@@ -1016,10 +1016,13 @@ Epic 1 (Infra)
 **As a** operador, **I want** ver erros e métricas básicas sem SSH, **so that** debug é mais rápido.
 
 **Acceptance Criteria:**
-- [ ] Logs do uvicorn redirecionados para ficheiro com rotação (`logrotate`)
-- [ ] Endpoint `/admin/logs?service=api&lines=200` (read-only, admin-only) que faz `tail` de cada serviço
-- [ ] Frontend em `/admin/logs` com dropdown de serviço (api / frontend / nginx / overnight)
-- [ ] Logs com mais de 30 dias apagados automaticamente
+- [x] Endpoint `GET /admin/logs?service=<name>&lines=<n>` (admin-only, whitelist)
+- [x] Endpoint `GET /admin/logs/services` (lista serviços disponíveis)
+- [x] Frontend `/admin/logs` com dropdown serviço, line selector, refresh, auto-refresh 10s
+- [x] Mostra metadados: tamanho ficheiro, mtime, linhas retornadas
+- [x] Volume mount `/var/log:/host-logs:ro` no API container
+- [ ] Logs do uvicorn/frontend/nginx (containers) — fora desta versão; agora cobre cron logs (overnight, backup, daily-update, certbot)
+- [ ] Logrotate / retenção 30 dias — gerido fora da app (logrotate do sistema)
 
 **Complexity:** M
 **Dependencies:** Epic 9

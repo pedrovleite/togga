@@ -1,4 +1,6 @@
+from collections import deque
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from typing import Optional
 
 import asyncpg
@@ -9,6 +11,13 @@ from dependencies import get_db, require_admin
 from services.auth_service import hash_password
 
 router = APIRouter()
+
+LOG_FILES: dict[str, Path] = {
+    "overnight": Path("/host-logs/togga-overnight.log"),
+    "backup": Path("/host-logs/togga-backup.log"),
+    "daily-update": Path("/host-logs/togga-daily.log"),
+    "certbot": Path("/host-logs/togga-certbot.log"),
+}
 
 
 class AdminUserRow(BaseModel):
@@ -278,6 +287,55 @@ class AuditEntry(BaseModel):
     alvo_email: str | None = None
     detalhes: dict | None = None
     criado_em: datetime
+
+
+class LogResponse(BaseModel):
+    service: str
+    lines: int
+    size_bytes: int
+    mtime: datetime | None
+    content: str
+
+
+@router.get("/logs/services", response_model=list[str])
+async def list_log_services(
+    admin: dict = Depends(require_admin),
+) -> list[str]:
+    return sorted(LOG_FILES.keys())
+
+
+@router.get("/logs", response_model=LogResponse)
+async def get_logs(
+    service: str,
+    lines: int = 200,
+    admin: dict = Depends(require_admin),
+) -> LogResponse:
+    if service not in LOG_FILES:
+        raise HTTPException(400, f"Serviço inválido. Disponíveis: {sorted(LOG_FILES.keys())}")
+    lines = max(1, min(5000, lines))
+
+    path = LOG_FILES[service]
+    if not path.exists():
+        return LogResponse(
+            service=service, lines=0, size_bytes=0, mtime=None,
+            content=f"(ficheiro de log {path.name} ainda não existe — o cron pode nunca ter corrido)",
+        )
+
+    stat = path.stat()
+    try:
+        with path.open("r", encoding="utf-8", errors="replace") as f:
+            tail = deque(f, maxlen=lines)
+        content = "".join(tail)
+    except OSError as e:
+        raise HTTPException(500, f"Erro a ler log: {e}")
+
+    return LogResponse(
+        service=service,
+        lines=len(tail),
+        size_bytes=stat.st_size,
+        mtime=datetime.fromtimestamp(stat.st_mtime),
+        content=content,
+    )
 
 
 @router.get("/audit", response_model=list[AuditEntry])
