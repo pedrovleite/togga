@@ -7,6 +7,10 @@ BACKUP_DIR=/var/backups/togga
 COMPOSE_FILE=/opt/togga/docker-compose.prod.yml
 RETENTION_DAYS=7
 
+HC_URL="${HC_PING_URL:-}"
+[ -n "$HC_URL" ] && curl -fsS -m 10 --retry 3 -o /dev/null "$HC_URL/start" || true
+trap '_rc=$?; [ -n "$HC_URL" ] && curl -fsS -m 10 --retry 3 -o /dev/null "$HC_URL/$_rc" || true' EXIT
+
 mkdir -p "$BACKUP_DIR"
 
 STAMP=$(date +%Y%m%d_%H%M)

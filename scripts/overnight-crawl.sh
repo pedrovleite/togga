@@ -6,6 +6,10 @@
 # Cron: 0 22 * * * /opt/togga/scripts/overnight-crawl.sh
 set -e
 
+HC_URL="${HC_PING_URL:-}"
+[ -n "$HC_URL" ] && curl -fsS -m 10 --retry 3 -o /dev/null "$HC_URL/start" || true
+trap '_rc=$?; [ -n "$HC_URL" ] && curl -fsS -m 10 --retry 3 -o /dev/null "$HC_URL/$_rc" || true' EXIT
+
 cd /opt/togga
 
 SPIDERS=(stj sta tc tcon trl trp trc trg tre tcas tcan)

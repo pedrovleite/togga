@@ -17,6 +17,12 @@ Tudo o que precisas de fazer para abrir o Togga ao público depois do beta priva
 
 ## 2. Stripe
 
+> ⚠️ **Antes de ativar:** atualizar CSP em `nginx/nginx.conf` para incluir Stripe:
+> - `script-src` adicionar `https://js.stripe.com`
+> - `frame-src 'self' https://js.stripe.com` (nova diretiva)
+> - `connect-src` adicionar `https://api.stripe.com`
+> Sem isto o Checkout fica bloqueado pelo browser.
+
 - [ ] Criar conta em https://dashboard.stripe.com/register
 - [ ] **Test mode** primeiro:
   - Products → Add Product **Togga Pro**

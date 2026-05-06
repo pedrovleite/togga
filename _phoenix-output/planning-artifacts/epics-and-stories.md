@@ -988,10 +988,10 @@ Epic 1 (Infra)
 **As a** operador, **I want** ver vulnerabilidades conhecidas nas libs, **so that** atualizo antes de exposições.
 
 **Acceptance Criteria:**
-- [ ] Correr `npm audit` no frontend e fixar high/critical
-- [ ] Correr `pip-audit` na API e fixar high/critical
-- [ ] Adicionar GitHub Dependabot (grátis para repos privados) com PR semanal
-- [ ] Documentar processo no `CONTRIBUTING.md` ou similar
+- [x] Correr `npm audit` no frontend e fixar high/critical (DOMPurify atualizado; postcss transitiva do Next sem fix possível sem downgrade)
+- [x] Correr `pip-audit` na API e fixar high/critical (API: 0 vulns; crawler: 2 vulns mas sem exploit caminho — Scrapy S3FilesStore não usado, Twisted DNS DoS só fix em RC)
+- [x] Adicionar GitHub Dependabot — `.github/dependabot.yml` cobre npm/pip/docker/actions
+- [x] Documentar processo (notas no commit + comentários no nginx.conf)
 
 **Complexity:** S
 
@@ -1002,10 +1002,10 @@ Epic 1 (Infra)
 **As a** operador, **I want** headers de segurança restritivos, **so that** mitigo XSS, clickjacking, MIME sniffing.
 
 **Acceptance Criteria:**
-- [ ] CSP (`Content-Security-Policy`) restritivo no nginx, com whitelist explícita de scripts/fonts/images
-- [ ] `Permissions-Policy` para desligar APIs que não usamos (camera, microphone, geolocation, payment)
-- [ ] Atualizar `Referrer-Policy` para `strict-origin-when-cross-origin` (já está)
-- [ ] Validar com [securityheaders.com](https://securityheaders.com) → mínimo nota A
+- [x] CSP (`Content-Security-Policy`) restritivo no nginx (default-src 'self', frame-ancestors 'none', object-src 'none')
+- [x] `Permissions-Policy` desliga camera/microphone/geolocation/payment/usb/sensors
+- [x] `Referrer-Policy: strict-origin-when-cross-origin` (já estava)
+- [ ] Validar com [securityheaders.com](https://securityheaders.com) após deploy → mínimo nota A
 
 **Complexity:** S
 
