@@ -1,0 +1,93 @@
+#!/bin/bash
+# Togga deploy — pull main, apply migrations, rebuild app images,
+# restart proxy, smoke-test.
+#
+# Idempotent and safe to re-run. Designed to be invoked from /opt/togga
+# on the production VPS:
+#
+#     ./scripts/deploy.sh
+#
+# Migrations are applied in lexical order from db/migrations/. They
+# must be idempotent (CREATE IF NOT EXISTS / ADD COLUMN IF NOT EXISTS /
+# ON CONFLICT DO NOTHING) — no migration tracking table for now.
+
+set -euo pipefail
+
+REPO=/opt/togga
+COMPOSE="docker compose -f $REPO/docker-compose.prod.yml"
+
+cd "$REPO"
+
+log() { printf '\n=== %s ===\n' "$*"; }
+
+log "git fetch & pull"
+git fetch origin main
+HEAD_BEFORE=$(git rev-parse HEAD)
+HEAD_REMOTE=$(git rev-parse origin/main)
+if [ "$HEAD_BEFORE" = "$HEAD_REMOTE" ]; then
+    echo "Already up to date at $HEAD_BEFORE."
+    PULLED=0
+else
+    # Stash any local edits (permission-bit drift on cron scripts is common
+    # in this repo). pop after pull; conflicts surface immediately.
+    STASH_OUT=$(git stash push --include-untracked=false -m "deploy.sh auto-stash $(date -u +%FT%TZ)" || true)
+    git pull --ff-only origin main
+    if [[ "$STASH_OUT" != *"No local changes"* ]]; then
+        git stash pop || {
+            echo "Stash pop conflict — leaving stash for manual resolution." >&2
+            echo "Run: git stash list && git stash show -p stash@{0}" >&2
+            exit 1
+        }
+    fi
+    PULLED=1
+    echo "Pulled: $HEAD_BEFORE → $(git rev-parse HEAD)"
+fi
+
+log "applying migrations (idempotent)"
+for migration in db/migrations/*.sql; do
+    [ -f "$migration" ] || continue
+    name=$(basename "$migration")
+    echo "→ $name"
+    $COMPOSE exec -T db psql -U postgres -d togga -v ON_ERROR_STOP=1 < "$migration" \
+        | grep -vE '^(CREATE|INSERT|ALTER|UPDATE|DROP) ' || true
+done
+
+if [ "$PULLED" -eq 1 ]; then
+    log "rebuilding crawler image (used by cron 22h)"
+    $COMPOSE --profile crawl build crawler
+
+    log "rebuilding + upping api & frontend"
+    $COMPOSE up -d --build api frontend
+fi
+
+log "restarting nginx"
+# With the dynamic resolver in nginx.conf this is mostly a no-op, but
+# ensures any nginx.conf change in the pull lands and reloads the SSL
+# session cache. ~3s of downtime.
+$COMPOSE restart nginx
+
+log "waiting for healthchecks"
+for service in db meilisearch redis api; do
+    printf '  %s ... ' "$service"
+    until [ "$($COMPOSE ps --format '{{.Service}} {{.Health}}' | awk -v s="$service" '$1==s {print $2}')" = "healthy" ]; do
+        sleep 2
+    done
+    echo "healthy"
+done
+
+log "smoke test"
+HTTP_CODE=$(curl -sk -o /dev/null -w '%{http_code}' --resolve togga.pt:443:127.0.0.1 https://togga.pt/)
+if [ "$HTTP_CODE" = "200" ]; then
+    echo "https://togga.pt → HTTP $HTTP_CODE ✅"
+else
+    echo "https://togga.pt → HTTP $HTTP_CODE ❌" >&2
+    $COMPOSE logs nginx --tail 20 >&2
+    exit 1
+fi
+
+log "final state"
+$COMPOSE ps
+echo
+echo "Deploy OK. Watermark / counts:"
+$COMPOSE exec -T db psql -U postgres -d togga -c \
+    "SELECT 'meili_index_state' AS what, last_indexed_at::text AS value FROM meili_index_state UNION ALL SELECT 'acordaos_total', COUNT(*)::text FROM acordaos;"
