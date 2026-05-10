@@ -105,7 +105,8 @@ QUERY_TEMPLATE = """
     FROM acordaos a
     LEFT JOIN acordao_descritores ad ON a.id = ad.acordao_id
     LEFT JOIN descritores d ON ad.descritor_id = d.id
-    {where}
+    WHERE a.removed_at IS NULL
+    {where_extra}
     GROUP BY a.id
     ORDER BY a.id
 """
@@ -164,13 +165,16 @@ def update_watermark(conn, new_watermark, docs_indexed):
 
 
 def get_max_atualizado(conn, since):
-    """Return MAX(atualizado_em) > since (the new watermark candidate)."""
+    """Return MAX(atualizado_em) > since (the new watermark candidate).
+    Excludes soft-deleted rows (removed_at IS NOT NULL).
+    """
     with conn.cursor() as cur:
         if since is None:
-            cur.execute("SELECT MAX(atualizado_em) FROM acordaos")
+            cur.execute("SELECT MAX(atualizado_em) FROM acordaos WHERE removed_at IS NULL")
         else:
             cur.execute(
-                "SELECT MAX(atualizado_em) FROM acordaos WHERE atualizado_em > %s",
+                "SELECT MAX(atualizado_em) FROM acordaos "
+                "WHERE atualizado_em > %s AND removed_at IS NULL",
                 (since,),
             )
         row = cur.fetchone()
@@ -183,13 +187,13 @@ def fetch_acordaos(conn, since=None):
     `since` (TIMESTAMP, exclusive) limits the scan to rows updated after the
     given watermark. None reads everything.
     """
-    where = ""
+    where_extra = ""
     params = ()
     if since is not None:
-        where = "WHERE a.atualizado_em > %s"
+        where_extra = "AND a.atualizado_em > %s"
         params = (since,)
 
-    query = QUERY_TEMPLATE.format(where=where)
+    query = QUERY_TEMPLATE.format(where_extra=where_extra)
 
     cursor = conn.cursor(name="acordaos_index", cursor_factory=psycopg2.extras.RealDictCursor)
     cursor.itersize = BATCH_SIZE

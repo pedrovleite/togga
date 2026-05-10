@@ -18,7 +18,7 @@ async def get_acordao(db: asyncpg.Pool, acordao_id: int) -> AcordaoDetail | None
                    decisao_resumo, url_original, legislacao_nacional,
                    jurisprudencia_nacional
             FROM acordaos
-            WHERE id = $1
+            WHERE id = $1 AND removed_at IS NULL
             """,
             acordao_id,
         )
@@ -74,7 +74,7 @@ async def get_acordaos_recentes(
             SELECT id, processo, tribunal, data_sessao, sumario, relator,
                    area_tematica, decisao_resumo, url_original
             FROM acordaos
-            WHERE tribunal = $1
+            WHERE tribunal = $1 AND removed_at IS NULL
             ORDER BY data_sessao DESC NULLS LAST
             LIMIT $2
             """,
@@ -87,6 +87,7 @@ async def get_acordaos_recentes(
             SELECT id, processo, tribunal, data_sessao, sumario, relator,
                    area_tematica, decisao_resumo, url_original
             FROM acordaos
+            WHERE removed_at IS NULL
             ORDER BY data_sessao DESC NULLS LAST
             LIMIT $1
             """,
@@ -138,7 +139,7 @@ async def get_citacoes_cruzadas(
         """
         SELECT id, processo, tribunal, data_sessao, relator
         FROM acordaos
-        WHERE processo = ANY($1::text[])
+        WHERE processo = ANY($1::text[]) AND removed_at IS NULL
         ORDER BY data_sessao DESC NULLS LAST
         LIMIT 20
         """,

@@ -278,6 +278,18 @@ VALUES ('acordaos', '1970-01-01 00:00:00');
 CREATE INDEX idx_acordaos_atualizado_em ON public.acordaos (atualizado_em);
 
 -- =============================================================
+-- Soft-delete para takedown (Story 11.7)
+-- =============================================================
+
+ALTER TABLE public.acordaos
+    ADD COLUMN removed_at TIMESTAMP NULL,
+    ADD COLUMN removed_reason TEXT NULL;
+
+CREATE INDEX idx_acordaos_removed_at
+    ON public.acordaos (removed_at)
+    WHERE removed_at IS NOT NULL;
+
+-- =============================================================
 -- Cursor de paginação do crawler por tribunal (Story 11.1)
 -- =============================================================
 
