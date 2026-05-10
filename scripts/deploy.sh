@@ -30,7 +30,9 @@ if [ "$HEAD_BEFORE" = "$HEAD_REMOTE" ]; then
 else
     # Stash any local edits (permission-bit drift on cron scripts is common
     # in this repo). pop after pull; conflicts surface immediately.
-    STASH_OUT=$(git stash push --include-untracked=false -m "deploy.sh auto-stash $(date -u +%FT%TZ)" || true)
+    # `git stash push` defaults to tracked files only — that is exactly
+    # what we want here; untracked stuff like nginx/certs/ stays in place.
+    STASH_OUT=$(git stash push -m "deploy.sh auto-stash $(date -u +%FT%TZ)" || true)
     git pull --ff-only origin main
     if [[ "$STASH_OUT" != *"No local changes"* ]]; then
         git stash pop || {
