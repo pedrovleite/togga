@@ -260,3 +260,19 @@ CREATE INDEX idx_anotacoes_user ON app.anotacoes(user_id);
 CREATE INDEX idx_anotacoes_acordao ON app.anotacoes(acordao_id);
 CREATE INDEX idx_historico_user ON app.historico_pesquisas(user_id);
 CREATE INDEX idx_pagamentos_user ON app.pagamentos(user_id);
+
+-- =============================================================
+-- Estado de indexação do Meilisearch (watermark incremental)
+-- =============================================================
+
+CREATE TABLE public.meili_index_state (
+    index_name      VARCHAR(64) PRIMARY KEY,
+    last_indexed_at TIMESTAMP NOT NULL DEFAULT '1970-01-01 00:00:00',
+    docs_indexed    BIGINT NOT NULL DEFAULT 0,
+    updated_at      TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+INSERT INTO public.meili_index_state (index_name, last_indexed_at)
+VALUES ('acordaos', '1970-01-01 00:00:00');
+
+CREATE INDEX idx_acordaos_atualizado_em ON public.acordaos (atualizado_em);

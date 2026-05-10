@@ -64,14 +64,28 @@ function SearchBarInner({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Pesquisar acórdãos, descritores, processos..."
-          className="w-full rounded-xl border border-neutral-300 bg-white px-5 py-3.5 text-base shadow-sm outline-none transition placeholder:text-neutral-400 focus:border-neutral-500 focus:ring-2 focus:ring-neutral-200 dark:border-neutral-700 dark:bg-neutral-900 dark:placeholder:text-neutral-500 dark:focus:border-neutral-500 dark:focus:ring-neutral-800"
+          className="w-full rounded-xl border border-neutral-300 bg-white py-3.5 pl-5 pr-14 text-base shadow-sm outline-none transition placeholder:text-neutral-400 focus:border-neutral-500 focus:ring-2 focus:ring-neutral-200 sm:pr-32 dark:border-neutral-700 dark:bg-neutral-900 dark:placeholder:text-neutral-500 dark:focus:border-neutral-500 dark:focus:ring-neutral-800"
           autoFocus={autoFocus}
         />
         <button
           type="submit"
-          className="absolute top-1/2 right-3 -translate-y-1/2 rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-neutral-700 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
+          aria-label="Pesquisar"
+          className="absolute top-1/2 right-3 -translate-y-1/2 rounded-lg bg-neutral-900 px-3 py-2 text-sm font-medium text-white transition hover:bg-neutral-700 sm:px-4 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
         >
-          Pesquisar
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 20 20"
+            fill="currentColor"
+            className="h-4 w-4 sm:hidden"
+            aria-hidden="true"
+          >
+            <path
+              fillRule="evenodd"
+              d="M9 3.5a5.5 5.5 0 1 0 3.32 9.876l3.12 3.121a.75.75 0 1 0 1.061-1.06l-3.12-3.121A5.5 5.5 0 0 0 9 3.5ZM5.5 9a3.5 3.5 0 1 1 7 0 3.5 3.5 0 0 1-7 0Z"
+              clipRule="evenodd"
+            />
+          </svg>
+          <span className="hidden sm:inline">Pesquisar</span>
         </button>
       </div>
 

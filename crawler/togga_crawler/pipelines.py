@@ -1,12 +1,32 @@
 import hashlib
 import logging
 import os
+import unicodedata
 
 import psycopg2
 import psycopg2.extras
 from unidecode import unidecode
 
 logger = logging.getLogger(__name__)
+
+
+# VARCHAR column sizes from db/schema.sql. Anything longer than these would
+# fail the INSERT — DGSI HTML occasionally produces over-long values
+# (multiple relator names concatenated, garbage labels) that we'd rather
+# truncate with a warning than drop the whole acordao.
+VARCHAR_LIMITS = {
+    "tribunal": 10,
+    "processo": 100,
+    "relator": 200,
+    "votacao": 200,
+    "meio_processual": 200,
+    "area_tematica": 100,
+    "seccao": 100,
+    "n_convencional": 100,
+    "n_documento": 200,
+    "doc_id": 64,
+    "hash_conteudo": 64,
+}
 
 
 def _normalize_descritor(raw: str) -> str:
@@ -55,6 +75,23 @@ class PostgresPipeline:
         if self.conn is None:
             return item
 
+        # Defensive cleanup: NFKC-normalize (folds NBSP into space etc.),
+        # strip, and enforce VARCHAR limits. Without this we lose rows to
+        # encoding artifacts ("TRC/1516/98 " with NBSP suffix) and to
+        # over-long values that don't fit the column width.
+        for field, limit in VARCHAR_LIMITS.items():
+            val = item.get(field)
+            if isinstance(val, str):
+                cleaned = unicodedata.normalize("NFKC", val).strip()
+                if len(cleaned) > limit:
+                    logger.warning(
+                        "%s.%s exceeds %d chars (got %d) for %s/%s — truncating.",
+                        spider.name, field, limit, len(cleaned),
+                        item.get("tribunal"), item.get("processo"),
+                    )
+                    cleaned = cleaned[:limit]
+                item[field] = cleaned or None
+
         try:
             self._upsert_acordao(item)
             self._upsert_descritores(item)
@@ -65,11 +102,17 @@ class PostgresPipeline:
                 self._items_since_commit = 0
                 logger.debug("Committed batch of %d items.", self.BATCH_SIZE)
 
-        except Exception:
+        except Exception as e:
+            # Include exception type+message inline so a single grep line
+            # in the cron mail tells us why an item failed (overnight log
+            # filter ate the full traceback). Full stack still goes to
+            # the per-day log file via tee.
             logger.exception(
-                "Failed to process item %s/%s",
+                "Failed to process item %s/%s — %s: %s",
                 item.get("tribunal"),
                 item.get("processo"),
+                type(e).__name__,
+                str(e)[:200].replace("\n", " "),
             )
             self.conn.rollback()
             self._items_since_commit = 0

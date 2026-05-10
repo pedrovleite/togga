@@ -1,4 +1,5 @@
 import logging
+import re
 from urllib.parse import urljoin
 
 import scrapy
@@ -52,6 +53,7 @@ class BaseDGSISpider(scrapy.Spider):
                 return
 
             full_url = urljoin(self.base_url + "/", href)
+            full_url = self._with_expand_section(full_url)
             self._count += 1
             yield scrapy.Request(
                 full_url, callback=self.parse_acordao, dont_filter=False
@@ -95,6 +97,30 @@ class BaseDGSISpider(scrapy.Spider):
                     next_url, callback=self.parse_index, dont_filter=True
                 )
 
+    @staticmethod
+    def _with_expand_section(url: str) -> str:
+        """Append ExpandSection=1 to a DGSI URL if not already present.
+
+        DGSI runs on Lotus Notes Domino, which collapses the "Texto
+        Integral" section by default. The bare ?OpenDocument response
+        only contains a label and a sentinel ("S"); the actual text is
+        inlined when the request includes ExpandSection=1.
+        """
+        if "ExpandSection" in url:
+            return url
+        sep = "&" if "?" in url else "?"
+        return f"{url}{sep}ExpandSection=1"
+
+    @staticmethod
+    def _strip_expand_section(url: str) -> str:
+        """Inverse of _with_expand_section — for the canonical form
+        stored in url_original (so the UNIQUE constraint matches old
+        rows and "Ver original na DGSI" shows a clean URL).
+        """
+        out = re.sub(r"[?&]ExpandSection=\d+", "", url)
+        out = re.sub(r"\?&", "?", out)
+        return out.rstrip("?&")
+
     def parse_acordao(self, response):
         """Parse a single acordao page and yield an AcordaoItem."""
         from togga_crawler.items import AcordaoItem
@@ -104,7 +130,7 @@ class BaseDGSISpider(scrapy.Spider):
             logger.warning("Failed to parse acordao at %s", response.url)
             return
 
-        data["url_original"] = response.url
+        data["url_original"] = self._strip_expand_section(response.url)
 
         item = AcordaoItem()
         for key, value in data.items():
