@@ -2,8 +2,8 @@
 """Index acordaos from PostgreSQL into Meilisearch for full-text search.
 
 Usage:
-    python -m scripts.index_meilisearch          # index new/updated since last run
-    python -m scripts.index_meilisearch --full    # full reindex
+    python -m scripts.index_meilisearch          # incremental (since watermark)
+    python -m scripts.index_meilisearch --full    # full reindex (resets watermark)
 """
 
 import argparse
@@ -22,8 +22,10 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger(__name__)
 
 INDEX_NAME = "acordaos"
-BATCH_SIZE = 1000
+INDEX_STATE_KEY = "acordaos"
+BATCH_SIZE = 200
 TEXTO_INTEGRAL_MAX = 5000
+RETRY_MAX = 5
 
 # Meilisearch index settings (Story 3.1)
 INDEX_SETTINGS = {
@@ -85,7 +87,7 @@ INDEX_SETTINGS = {
     },
 }
 
-QUERY = """
+QUERY_TEMPLATE = """
     SELECT
         a.id,
         a.tribunal,
@@ -103,6 +105,7 @@ QUERY = """
     FROM acordaos a
     LEFT JOIN acordao_descritores ad ON a.id = ad.acordao_id
     LEFT JOIN descritores d ON ad.descritor_id = d.id
+    {where}
     GROUP BY a.id
     ORDER BY a.id
 """
@@ -112,7 +115,6 @@ def configure_index(client):
     """Create and configure the Meilisearch index."""
     logger.info("Configuring Meilisearch index '%s'...", INDEX_NAME)
 
-    # Create index if it doesn't exist
     try:
         client.create_index(INDEX_NAME, {"primaryKey": "id"})
         logger.info("Created index '%s'.", INDEX_NAME)
@@ -124,27 +126,74 @@ def configure_index(client):
 
     index = client.index(INDEX_NAME)
 
-    # Apply settings
     task = index.update_settings(INDEX_SETTINGS)
     logger.info("Settings update task: %s", task.task_uid)
 
-    # Wait for settings to be applied
     client.wait_for_task(task.task_uid, timeout_in_ms=30000)
     logger.info("Index settings applied.")
 
     return index
 
 
-def fetch_acordaos(conn):
-    """Fetch all acordaos with their descritores from PostgreSQL.
+def get_watermark(conn):
+    """Read last_indexed_at from meili_index_state. Returns None if absent."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT last_indexed_at FROM meili_index_state WHERE index_name = %s",
+            (INDEX_STATE_KEY,),
+        )
+        row = cur.fetchone()
+    return row[0] if row else None
 
-    Uses a server-side (named) cursor so rows stream in batches of
-    BATCH_SIZE instead of being buffered into the client process — the
-    full table can run into hundreds of MB once texto_integral is included.
+
+def update_watermark(conn, new_watermark, docs_indexed):
+    """Persist new watermark; idempotent insert/update."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO meili_index_state (index_name, last_indexed_at, docs_indexed, updated_at)
+            VALUES (%s, %s, %s, NOW())
+            ON CONFLICT (index_name) DO UPDATE
+            SET last_indexed_at = EXCLUDED.last_indexed_at,
+                docs_indexed = EXCLUDED.docs_indexed,
+                updated_at = NOW()
+            """,
+            (INDEX_STATE_KEY, new_watermark, docs_indexed),
+        )
+    conn.commit()
+
+
+def get_max_atualizado(conn, since):
+    """Return MAX(atualizado_em) > since (the new watermark candidate)."""
+    with conn.cursor() as cur:
+        if since is None:
+            cur.execute("SELECT MAX(atualizado_em) FROM acordaos")
+        else:
+            cur.execute(
+                "SELECT MAX(atualizado_em) FROM acordaos WHERE atualizado_em > %s",
+                (since,),
+            )
+        row = cur.fetchone()
+    return row[0]
+
+
+def fetch_acordaos(conn, since=None):
+    """Stream rows in batches via a server-side cursor.
+
+    `since` (TIMESTAMP, exclusive) limits the scan to rows updated after the
+    given watermark. None reads everything.
     """
+    where = ""
+    params = ()
+    if since is not None:
+        where = "WHERE a.atualizado_em > %s"
+        params = (since,)
+
+    query = QUERY_TEMPLATE.format(where=where)
+
     cursor = conn.cursor(name="acordaos_index", cursor_factory=psycopg2.extras.RealDictCursor)
     cursor.itersize = BATCH_SIZE
-    cursor.execute(QUERY)
+    cursor.execute(query, params)
 
     while True:
         rows = cursor.fetchmany(BATCH_SIZE)
@@ -167,7 +216,7 @@ def _date_to_timestamp(d) -> int | None:
 
 def transform_row(row):
     """Transform a database row into a Meilisearch document."""
-    doc = {
+    return {
         "id": row["id"],
         "tribunal": row["tribunal"],
         "processo": row["processo"],
@@ -183,17 +232,43 @@ def transform_row(row):
         "url_original": row["url_original"],
         "descritores": row["descritores"] or [],
     }
-    return doc
 
 
-def index_documents(index, conn):
-    """Index all acordaos into Meilisearch in batches."""
+def add_documents_with_retry(index, documents):
+    """Send a batch with exponential backoff on transient connection errors.
+
+    Connection reset by peer was the dominant overnight-crawl failure: a
+    single dropped TCP connection killed the whole reindex. Retrying solves
+    it; the index_meilisearch task is idempotent (primaryKey=id).
+    """
+    last_error = None
+    for attempt in range(RETRY_MAX):
+        try:
+            return index.add_documents(documents)
+        except (
+            meilisearch.errors.MeilisearchCommunicationError,
+            meilisearch.errors.MeilisearchTimeoutError,
+        ) as e:
+            last_error = e
+            if attempt == RETRY_MAX - 1:
+                break
+            wait = 2 ** attempt
+            logger.warning(
+                "Meili transient error (attempt %d/%d): %s — retry in %ds",
+                attempt + 1, RETRY_MAX, e, wait,
+            )
+            time.sleep(wait)
+    raise last_error
+
+
+def index_documents(index, conn, since=None):
+    """Index batches into Meilisearch. Returns (total, task_uids)."""
     total = 0
     task_uids = []
 
-    for batch in fetch_acordaos(conn):
+    for batch in fetch_acordaos(conn, since=since):
         documents = [transform_row(row) for row in batch]
-        task = index.add_documents(documents)
+        task = add_documents_with_retry(index, documents)
         task_uids.append(task.task_uid)
         total += len(documents)
         logger.info("Queued batch of %d documents (total: %d).", len(documents), total)
@@ -216,38 +291,41 @@ def main():
         logger.error("DATABASE_URL not set.")
         sys.exit(1)
 
-    # Connect
-    client = meilisearch.Client(meili_url, meili_key)
+    client = meilisearch.Client(meili_url, meili_key, timeout=30)
     conn = psycopg2.connect(database_url)
 
     try:
-        # Health check
         health = client.health()
         logger.info("Meilisearch status: %s", health["status"])
 
         if args.full:
-            # Delete existing index for full reindex
             try:
                 client.index(INDEX_NAME).delete()
                 logger.info("Deleted existing index for full reindex.")
                 time.sleep(1)
             except meilisearch.errors.MeilisearchApiError:
                 pass
+            since = None
+        else:
+            since = get_watermark(conn)
+            logger.info("Incremental run since watermark: %s", since)
 
-        # Configure index
         index = configure_index(client)
 
-        # Index documents
+        # Compute new watermark BEFORE indexing; if the run finishes
+        # successfully we'll persist it. Doing it now means we capture
+        # rows updated up to "start of run", not "end" — anything updated
+        # mid-run is still picked up next time.
+        new_watermark = get_max_atualizado(conn, since) or since
+
         start = time.time()
-        total, task_uids = index_documents(index, conn)
+        total, task_uids = index_documents(index, conn, since=since)
         elapsed = time.time() - start
 
-        # Wait for all indexing tasks to complete
         logger.info("Waiting for %d indexing tasks to complete...", len(task_uids))
         for uid in task_uids:
             client.wait_for_task(uid, timeout_in_ms=120000)
 
-        # Verify
         stats = index.get_stats()
         logger.info(
             "Indexing complete: %d documents sent, %d in index, %.1fs elapsed.",
@@ -255,6 +333,12 @@ def main():
             stats.number_of_documents,
             elapsed,
         )
+
+        if new_watermark is not None and total > 0:
+            update_watermark(conn, new_watermark, stats.number_of_documents)
+            logger.info("Watermark advanced to %s.", new_watermark)
+        elif total == 0:
+            logger.info("No new documents — watermark unchanged.")
 
     finally:
         conn.close()
