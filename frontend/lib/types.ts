@@ -13,6 +13,7 @@ export interface Acordao {
   sumario: string | null;
   texto_integral: string | null;
   tem_texto_integral: boolean;
+  texto_integral_unavailable?: boolean;
   descritores: string[];
   legislacao_citada: { referencia: string; diploma: string | null }[];
   url_original: string;

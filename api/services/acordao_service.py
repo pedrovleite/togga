@@ -16,7 +16,7 @@ async def get_acordao(db: asyncpg.Pool, acordao_id: int) -> AcordaoDetail | None
             SELECT id, processo, tribunal, data_sessao, sumario, texto_integral,
                    relator, area_tematica, seccao, votacao, meio_processual,
                    decisao_resumo, url_original, legislacao_nacional,
-                   jurisprudencia_nacional
+                   jurisprudencia_nacional, texto_integral_unavailable
             FROM acordaos
             WHERE id = $1 AND removed_at IS NULL
             """,
@@ -49,6 +49,7 @@ async def get_acordao(db: asyncpg.Pool, acordao_id: int) -> AcordaoDetail | None
         sumario=row["sumario"],
         texto_integral=row["texto_integral"],
         tem_texto_integral=bool(row["texto_integral"]),
+        texto_integral_unavailable=bool(row["texto_integral_unavailable"]),
         relator=row["relator"],
         area_tematica=row["area_tematica"],
         seccao=row["seccao"],

@@ -283,7 +283,8 @@ CREATE INDEX idx_acordaos_atualizado_em ON public.acordaos (atualizado_em);
 
 ALTER TABLE public.acordaos
     ADD COLUMN removed_at TIMESTAMP NULL,
-    ADD COLUMN removed_reason TEXT NULL;
+    ADD COLUMN removed_reason TEXT NULL,
+    ADD COLUMN texto_integral_unavailable BOOLEAN NOT NULL DEFAULT FALSE;
 
 CREATE INDEX idx_acordaos_removed_at
     ON public.acordaos (removed_at)

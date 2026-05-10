@@ -49,7 +49,19 @@ UPDATE_SQL = """
     UPDATE acordaos
     SET texto_integral = %s,
         hash_conteudo  = %s,
+        texto_integral_unavailable = FALSE,
         atualizado_em  = NOW()
+    WHERE id = %s
+"""
+
+# Marca um acordao como "DGSI confirma que não tem texto integral".
+# Aplicado quando o backfill faz re-fetch e continua a apanhar
+# texto curto, mas há sumário/decisão preenchidos (heurística da
+# Story 11.9 — distingue "DGSI sem texto" de "parsing falhou").
+MARK_UNAVAILABLE_SQL = """
+    UPDATE acordaos
+    SET texto_integral_unavailable = TRUE,
+        atualizado_em = NOW()
     WHERE id = %s
 """
 
@@ -133,14 +145,25 @@ def main():
                         skipped += 1
                     else:
                         texto = parsed.get("texto_integral") or ""
+                        sumario = parsed.get("sumario") or ""
+                        decisao = parsed.get("decisao_resumo") or ""
                         if len(texto) < MIN_TEXTO_LEN:
-                            # DGSI may genuinely have no texto_integral for this
-                            # acordao (some old entries are summary-only). Logging
-                            # so we know to revisit.
-                            logger.warning(
-                                "[%d/%d] %s/%d: texto curto (%d chars) — DGSI sem texto integral?",
-                                i, len(rows), tribunal, id_, len(texto),
-                            )
+                            # DGSI confirms there is no texto_integral. If the
+                            # acordão has a non-trivial sumário/decisão we can
+                            # mark it unavailable_at_source (Story 11.9) so the
+                            # frontend stops apologising about it.
+                            if len(sumario) >= 50 or len(decisao) >= 50:
+                                cur.execute(MARK_UNAVAILABLE_SQL, (id_,))
+                                logger.info(
+                                    "[%d/%d] %s/%d: marked unavailable (texto=%d, sumário=%d)",
+                                    i, len(rows), tribunal, id_, len(texto), len(sumario),
+                                )
+                                pending += 1
+                            else:
+                                logger.warning(
+                                    "[%d/%d] %s/%d: texto curto (%d chars) e sem sumário",
+                                    i, len(rows), tribunal, id_, len(texto),
+                                )
                             skipped += 1
                         else:
                             cur.execute(UPDATE_SQL, (texto, parsed.get("hash_conteudo"), id_))
