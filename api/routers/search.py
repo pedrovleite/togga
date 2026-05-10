@@ -101,6 +101,7 @@ async def _search_by_processo(
         SELECT COUNT(*)
         FROM acordaos
         WHERE processo ILIKE $1
+          AND removed_at IS NULL
         """,
         f"%{q_clean}%",
     )
@@ -111,6 +112,7 @@ async def _search_by_processo(
                area_tematica, decisao_resumo, url_original
         FROM acordaos
         WHERE processo ILIKE $1
+          AND removed_at IS NULL
         ORDER BY data_sessao DESC NULLS LAST
         LIMIT $2 OFFSET $3
         """,

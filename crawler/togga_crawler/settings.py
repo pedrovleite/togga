@@ -13,7 +13,19 @@ CONCURRENT_REQUESTS = 1
 RANDOMIZE_DOWNLOAD_DELAY = True
 DOWNLOAD_TIMEOUT = 30
 
-# Retry configuration
+# AutoThrottle: ajuste em runtime do delay com base na latência do
+# servidor. Trabalha por cima do DOWNLOAD_DELAY (que é o piso); aumenta
+# o delay se o DGSI ficar lento ou responder com 429/503. Conservador
+# por desenho — preferimos crawl mais lento a um ban.
+AUTOTHROTTLE_ENABLED = True
+AUTOTHROTTLE_START_DELAY = 2.0
+AUTOTHROTTLE_MAX_DELAY = 30.0
+AUTOTHROTTLE_TARGET_CONCURRENCY = 1.0
+AUTOTHROTTLE_DEBUG = False
+
+# Retry configuration. RETRY_HTTP_CODES inclui 429 (Too Many Requests)
+# e 503 (Service Unavailable) — combinado com AutoThrottle, dá-nos
+# back-off exponencial e recuperação automática se o DGSI rate-limitar.
 RETRY_TIMES = 3
 RETRY_HTTP_CODES = [500, 502, 503, 504, 408, 429]
 

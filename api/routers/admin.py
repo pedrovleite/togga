@@ -7,7 +7,7 @@ import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, EmailStr
 
-from dependencies import get_db, require_admin
+from dependencies import get_db, get_meili, require_admin
 from services.auth_service import hash_password
 
 router = APIRouter()
@@ -370,3 +370,59 @@ async def list_audit(
                 d["detalhes"] = None
         out.append(AuditEntry(**d))
     return out
+
+
+# -----------------------------------------------------------------
+# Takedown — soft-delete de um acórdão (Story 11.7)
+# -----------------------------------------------------------------
+
+class TakedownRequest(BaseModel):
+    reason: str
+
+
+@router.post("/acordaos/{acordao_id}/takedown", status_code=204)
+async def takedown_acordao(
+    acordao_id: int,
+    body: TakedownRequest,
+    admin: dict = Depends(require_admin),
+    db: asyncpg.Pool = Depends(get_db),
+    meili=Depends(get_meili),
+) -> None:
+    """Soft-delete de um acórdão por pedido de takedown.
+
+    Marca a row como removida (via removed_at + removed_reason),
+    apaga o documento do índice Meilisearch (best-effort), e regista
+    em admin_audit_log. A row física fica preservada para auditoria.
+    """
+    row = await db.fetchrow(
+        "SELECT processo, tribunal FROM acordaos WHERE id = $1 AND removed_at IS NULL",
+        acordao_id,
+    )
+    if row is None:
+        raise HTTPException(404, "Acórdão não encontrado ou já removido")
+
+    await db.execute(
+        "UPDATE acordaos SET removed_at = NOW(), removed_reason = $2 WHERE id = $1",
+        acordao_id, body.reason,
+    )
+
+    # Best-effort delete do índice Meili. Falha aqui não rebenta o
+    # takedown — a próxima run do index_meilisearch vai filtrar
+    # removed_at IS NULL e converger.
+    try:
+        meili.index("acordaos").delete_document(str(acordao_id))
+    except Exception:
+        pass
+
+    import json
+    await db.execute(
+        "INSERT INTO admin_audit_log (admin_id, acao, detalhes) "
+        "VALUES ($1, 'takedown_acordao', $2::jsonb)",
+        admin["id"],
+        json.dumps({
+            "acordao_id": acordao_id,
+            "tribunal": row["tribunal"],
+            "processo": row["processo"],
+            "reason": body.reason,
+        }),
+    )

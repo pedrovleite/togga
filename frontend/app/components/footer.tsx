@@ -8,14 +8,20 @@ export function Footer() {
 
   return (
     <footer className="border-t border-neutral-200 dark:border-neutral-800">
-      <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-6 text-sm text-neutral-500">
+      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-6 text-sm text-neutral-500">
         <p>Dados de dgsi.pt</p>
-        <div className="flex gap-4">
+        <div className="flex flex-wrap gap-4">
           {!config?.beta_mode && (
             <Link href="/pro" className="hover:text-foreground">
               Pro
             </Link>
           )}
+          <a
+            href="mailto:takedown@togga.pt"
+            className="hover:text-foreground"
+          >
+            Pedidos de remoção
+          </a>
           <a
             href="https://www.dgsi.pt/"
             target="_blank"

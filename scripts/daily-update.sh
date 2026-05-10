@@ -1,11 +1,28 @@
 #!/bin/bash
-# Daily incremental update: each spider scrapes only the first index
-# page (mode=update), so we pick up acórdãos published since the
-# previous run. Sequential between spiders to avoid the parallel
-# hangs we hit on the full crawl. Meilisearch is updated incrementally.
+# Delta update: cada spider apanha apenas as primeiras N páginas-índice
+# (delta_pages=3 ≈ 300 acórdãos mais recentes por tribunal). Não toca
+# no crawl_cursor — corre paralelo ao backfill noturno.
 #
-# Run via cron: 0 6 * * * /opt/togga/scripts/daily-update.sh
+# Pensado para correr 3× ao dia (8h, 14h, 20h PT) para que acórdãos
+# publicados durante o dia cheguem à Togga em <8h.
+#
+# Cron sugerido (em /etc/crontab ou crontab -e do root):
+#   0 8,14,20 * * * /opt/togga/scripts/daily-update.sh >> /var/log/togga/delta.log 2>&1
 set -e
+
+LOG_DIR="${TOGGA_LOG_DIR:-/var/log/togga}"
+mkdir -p "$LOG_DIR"
+LOG_FILE="$LOG_DIR/delta-$(date +%Y-%m-%d).log"
+
+log() { echo "$@" | tee -a "$LOG_FILE"; }
+
+# Lock simples para evitar overlap com overnight ou outro delta-run.
+LOCK="/var/lock/togga-delta.lock"
+exec 9>"$LOCK"
+if ! flock -n 9; then
+    log "$(date) delta-update já em execução (lock $LOCK) — saindo."
+    exit 0
+fi
 
 HC_URL="${HC_PING_URL:-}"
 [ -n "$HC_URL" ] && curl -fsS -m 10 --retry 3 -o /dev/null "$HC_URL/start" || true
@@ -14,31 +31,32 @@ trap '_rc=$?; [ -n "$HC_URL" ] && curl -fsS -m 10 --retry 3 -o /dev/null "$HC_UR
 cd /opt/togga
 
 SPIDERS=(stj sta tc tcon trl trp trc trg tre tcas tcan)
+DELTA_PAGES="${DELTA_PAGES:-3}"
 START=$(date +%s)
 
-# Snapshot count before
 COUNT_BEFORE=$(docker compose -f docker-compose.prod.yml exec -T db psql -U postgres -d togga -t -A -c "SELECT COUNT(*) FROM acordaos;" | tr -d '[:space:]')
 
-echo "=== $(date) Daily update starting (db: $COUNT_BEFORE acórdãos) ==="
+log "=== $(date) Delta update (delta_pages=$DELTA_PAGES, db: $COUNT_BEFORE) | log: $LOG_FILE ==="
 
 for s in "${SPIDERS[@]}"; do
-  echo "--- $(date) $s (update mode) ---"
+  log "--- $(date) $s (delta_pages=$DELTA_PAGES) ---"
   docker compose -f docker-compose.prod.yml --profile crawl run --rm crawler \
-    scrapy crawl "$s" -a mode=update \
-    -s DOWNLOAD_DELAY=1.0 \
-    -s CONCURRENT_REQUESTS=4 \
-    2>&1 | grep -E 'item_scraped_count|finish_reason|Failed to process' | head -5
+    scrapy crawl "$s" -a "delta_pages=$DELTA_PAGES" \
+    2>&1 | tee -a "$LOG_FILE" | grep -E 'item_scraped_count|finish_reason|Failed to process|Traceback' || true
 done
 
-echo "=== $(date) Re-indexing Meilisearch (incremental) ==="
+log "=== $(date) Re-indexing Meilisearch (incremental) ==="
 docker compose -f docker-compose.prod.yml --profile crawl run --rm crawler \
-  python -m scripts.index_meilisearch 2>&1 | tail -3
+  python -m scripts.index_meilisearch 2>&1 | tee -a "$LOG_FILE" | tail -10 || true
 
 ELAPSED=$(( $(date +%s) - START ))
 COUNT_AFTER=$(docker compose -f docker-compose.prod.yml exec -T db psql -U postgres -d togga -t -A -c "SELECT COUNT(*) FROM acordaos;" | tr -d '[:space:]')
 NOVOS=$(( COUNT_AFTER - COUNT_BEFORE ))
-echo "=== $(date) DONE — total ${ELAPSED}s ($((ELAPSED/60)) min), +${NOVOS} novos ==="
+log "=== $(date) DONE — total ${ELAPSED}s ($((ELAPSED/60)) min), +${NOVOS} novos ==="
 
 docker compose -f docker-compose.prod.yml exec -T db psql -U postgres -d togga -c \
-  "INSERT INTO admin_audit_log (admin_id, acao, detalhes) VALUES (NULL, 'system_daily_update', '{\"duracao_seg\": $ELAPSED, \"novos\": $NOVOS, \"total\": $COUNT_AFTER}'::jsonb);" \
+  "INSERT INTO admin_audit_log (admin_id, acao, detalhes) VALUES (NULL, 'system_delta_update', '{\"duracao_seg\": $ELAPSED, \"novos\": $NOVOS, \"total\": $COUNT_AFTER, \"delta_pages\": $DELTA_PAGES}'::jsonb);" \
   > /dev/null 2>&1 || true
+
+# Rotação 30 dias
+find "$LOG_DIR" -name 'delta-*.log' -mtime +30 -delete 2>/dev/null || true
