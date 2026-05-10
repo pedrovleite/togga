@@ -46,13 +46,26 @@ class BaseDGSISpider(scrapy.Spider):
 
     PERSIST_EVERY_N_PAGES = 5
 
-    def __init__(self, *args, limit=None, mode=None, start_from=None, **kwargs):
+    def __init__(self, *args, limit=None, mode=None, start_from=None,
+                 delta_pages=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.limit = int(limit) if limit else None
-        self.mode = mode  # "update" = only first index page
+        self.mode = mode  # "update" = only first index page (alias for delta_pages=1)
         self._count = 0
 
         self._start_from_override = int(start_from) if start_from else None
+
+        # delta_pages=N caps how many index pages this run will visit
+        # (1 page ≈ 99 acórdãos). Used for the daily/intra-day delta
+        # passes that just want the freshest acórdãos at the top of
+        # the index. None = unlimited (full backfill mode).
+        if delta_pages is not None:
+            self._delta_pages = int(delta_pages)
+        elif mode == "update":
+            self._delta_pages = 1
+        else:
+            self._delta_pages = None
+
         self._initial_start = 1
         self._max_start_seen = 1
         self._max_start_persisted = 1
@@ -146,21 +159,42 @@ class BaseDGSISpider(scrapy.Spider):
             conn.close()
 
     def closed(self, reason):
-        """Scrapy hook called once the spider is done — final cursor flush."""
-        self._persist_cursor(finished=True)
-        logger.info("%s spider closed (reason=%s, max_start_seen=%d)",
-                    self.tribunal, reason, self._max_start_seen)
+        """Scrapy hook called once the spider is done — final cursor flush.
+        Skipped in delta mode (cursor is for backfill only).
+        """
+        if self._delta_pages is None:
+            self._persist_cursor(finished=True)
+        logger.info("%s spider closed (reason=%s, max_start_seen=%d, delta=%s)",
+                    self.tribunal, reason, self._max_start_seen,
+                    self._delta_pages is not None)
 
     # ---------------- crawling ----------------
 
     def start_requests(self):
-        """Begin crawling from the cursor (or override)."""
-        self._initial_start = self._read_cursor()
+        """Begin crawling.
+
+        - Backfill mode (delta_pages is None): resume from crawl_cursor.
+        - Delta mode (delta_pages=N): always start at Start=1 (top of index =
+          freshest acórdãos) and don't touch the cursor — delta runs are
+          orthogonal to the long-running backfill cursor.
+        """
+        if self._delta_pages is not None:
+            self._initial_start = 1
+            logger.info("%s: delta run — fetching %d index page(s) from Start=1",
+                        self.tribunal, self._delta_pages)
+        else:
+            self._initial_start = (
+                self._start_from_override
+                if self._start_from_override is not None
+                else self._read_cursor()
+            )
+            logger.info("%s: backfill run — starting at Start=%d",
+                        self.tribunal, self._initial_start)
+
         self._max_start_seen = self._initial_start
         self._max_start_persisted = self._initial_start
 
         url = f"{self.base_url}?OpenDatabase&Start={self._initial_start}"
-        logger.info("%s: starting at Start=%d", self.tribunal, self._initial_start)
         yield scrapy.Request(url, callback=self.parse_index, dont_filter=True)
 
     def parse_index(self, response):
@@ -176,13 +210,15 @@ class BaseDGSISpider(scrapy.Spider):
             self._max_start_seen = current_start
 
         # Empty index page → end of pagination. Mark for reset.
-        if not links and self.mode != "update":
+        # In delta mode we don't persist (cursor stays untouched).
+        if not links:
             logger.info(
                 "%s: index page at Start=%d returned no acordao links — end of index.",
                 self.tribunal, current_start,
             )
             self._reached_end_of_index = True
-            self._persist_cursor()
+            if self._delta_pages is None:
+                self._persist_cursor()
             return
 
         for href in links:
@@ -200,12 +236,13 @@ class BaseDGSISpider(scrapy.Spider):
             )
 
         self._index_pages_seen += 1
-        if self._index_pages_seen % self.PERSIST_EVERY_N_PAGES == 0:
+        if self._delta_pages is None and self._index_pages_seen % self.PERSIST_EVERY_N_PAGES == 0:
             self._persist_cursor()
 
-        # Follow pagination unless in update mode
-        if self.mode == "update":
-            logger.info("Update mode: skipping pagination.")
+        # Delta cap: stop paginating after N pages.
+        if self._delta_pages is not None and self._index_pages_seen >= self._delta_pages:
+            logger.info("%s: delta cap reached (%d page(s)) — stopping pagination.",
+                        self.tribunal, self._delta_pages)
             return
 
         if self.limit and self._count >= self.limit:
