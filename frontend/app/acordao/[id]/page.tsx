@@ -11,6 +11,7 @@ export const dynamic = "force-dynamic";
 import { NoteEditor } from "../../components/note-editor";
 import { SaveToCollection } from "../../components/save-to-collection";
 import { CitacoesCruzadas } from "../../components/citacoes-cruzadas";
+import { BackToSearchLink } from "../../components/back-to-search-link";
 
 export async function generateMetadata({
   params,
@@ -248,12 +249,7 @@ export default async function AcordaoPage({
 
       {/* Back link */}
       <div className="mt-12 border-t border-neutral-200 pt-6 dark:border-neutral-800">
-        <Link
-          href="/search"
-          className="text-sm text-neutral-500 transition hover:text-foreground"
-        >
-          ← Voltar à pesquisa
-        </Link>
+        <BackToSearchLink />
       </div>
 
       {/* JSON-LD */}
