@@ -276,3 +276,21 @@ INSERT INTO public.meili_index_state (index_name, last_indexed_at)
 VALUES ('acordaos', '1970-01-01 00:00:00');
 
 CREATE INDEX idx_acordaos_atualizado_em ON public.acordaos (atualizado_em);
+
+-- =============================================================
+-- Cursor de paginação do crawler por tribunal (Story 11.1)
+-- =============================================================
+
+CREATE TABLE public.crawl_cursor (
+    tribunal                       VARCHAR(10) PRIMARY KEY,
+    last_start                     INT NOT NULL DEFAULT 1,
+    last_run_started_at            TIMESTAMP,
+    last_run_finished_at           TIMESTAMP,
+    last_completed_full_pass_at    TIMESTAMP,
+    updated_at                     TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+INSERT INTO public.crawl_cursor (tribunal, last_start) VALUES
+    ('STJ', 1), ('STA', 1), ('TC', 1), ('TCON', 1),
+    ('TRL', 1), ('TRP', 1), ('TRC', 1), ('TRG', 1), ('TRE', 1),
+    ('TCAS', 1), ('TCAN', 1);
