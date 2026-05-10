@@ -198,10 +198,28 @@ export default async function AcordaoPage({
             dangerouslySetInnerHTML={{ __html: textoHtml }}
           />
         </section>
+      ) : acordao.texto_integral_unavailable ? (
+        <section className="mt-10 rounded-xl border border-neutral-200 bg-neutral-50 p-5 dark:border-neutral-800 dark:bg-neutral-900/50">
+          <p className="text-sm text-neutral-600 dark:text-neutral-400">
+            A DGSI não publica texto integral para este acórdão — apenas
+            sumário e/ou decisão. É frequente em acórdãos do Tribunal
+            Constitucional e em decisões antigas do STA.{" "}
+            {acordao.url_original && (
+              <a
+                href={acordao.url_original}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium underline"
+              >
+                Ver original na DGSI
+              </a>
+            )}
+          </p>
+        </section>
       ) : (
         <section className="mt-10 rounded-xl border border-amber-200 bg-amber-50 p-5 dark:border-amber-900 dark:bg-amber-950/50">
           <p className="text-sm text-amber-800 dark:text-amber-200">
-            Texto integral não disponível nesta base.{" "}
+            Texto integral ainda não indexado na Togga.{" "}
             {acordao.url_original && (
               <a
                 href={acordao.url_original}

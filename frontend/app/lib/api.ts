@@ -94,6 +94,7 @@ export interface AcordaoDetail {
   sumario: string | null;
   texto_integral: string | null;
   tem_texto_integral: boolean;
+  texto_integral_unavailable?: boolean;
   descritores: string[];
   legislacao_nacional: string | null;
   jurisprudencia_nacional: string | null;

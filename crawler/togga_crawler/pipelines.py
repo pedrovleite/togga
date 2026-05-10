@@ -121,6 +121,18 @@ class PostgresPipeline:
 
     def _upsert_acordao(self, item):
         """Insert or update an acordao. Only updates if the content hash differs."""
+        # Compute the "DGSI didn't publish texto_integral" flag based on
+        # what the parser produced for this fetch. Story 11.9.
+        texto = item.get("texto_integral") or ""
+        sumario = item.get("sumario") or ""
+        decisao = item.get("decisao_resumo") or ""
+        unavailable = (
+            len(texto) < 200
+            and (len(sumario) >= 50 or len(decisao) >= 50)
+        )
+        params = dict(item)
+        params["texto_integral_unavailable"] = unavailable
+
         self.cursor.execute(
             """
             INSERT INTO acordaos (
@@ -129,7 +141,7 @@ class PostgresPipeline:
                 n_convencional, n_documento, privacidade, sumario,
                 texto_integral, url_original, doc_id, hash_conteudo,
                 legislacao_nacional, jurisprudencia_nacional,
-                legislacao_comunitaria
+                legislacao_comunitaria, texto_integral_unavailable
             ) VALUES (
                 %(tribunal)s, %(processo)s, %(data_sessao)s, %(relator)s,
                 %(votacao)s, %(meio_processual)s, %(decisao_resumo)s,
@@ -137,7 +149,8 @@ class PostgresPipeline:
                 %(n_documento)s, %(privacidade)s, %(sumario)s,
                 %(texto_integral)s, %(url_original)s, %(doc_id)s,
                 %(hash_conteudo)s, %(legislacao_nacional)s,
-                %(jurisprudencia_nacional)s, %(legislacao_comunitaria)s
+                %(jurisprudencia_nacional)s, %(legislacao_comunitaria)s,
+                %(texto_integral_unavailable)s
             )
             ON CONFLICT (tribunal, processo)
             DO UPDATE SET
@@ -159,10 +172,11 @@ class PostgresPipeline:
                 legislacao_nacional = EXCLUDED.legislacao_nacional,
                 jurisprudencia_nacional = EXCLUDED.jurisprudencia_nacional,
                 legislacao_comunitaria = EXCLUDED.legislacao_comunitaria,
+                texto_integral_unavailable = EXCLUDED.texto_integral_unavailable,
                 atualizado_em = NOW()
             WHERE acordaos.hash_conteudo IS DISTINCT FROM EXCLUDED.hash_conteudo
             """,
-            dict(item),
+            params,
         )
 
     def _upsert_descritores(self, item):

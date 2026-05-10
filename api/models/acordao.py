@@ -37,6 +37,9 @@ class AcordaoDetail(BaseModel):
     sumario: str | None = None
     texto_integral: str | None = None
     tem_texto_integral: bool = False
+    # Distingue "DGSI nunca publicou texto integral" (TC, STA antigos)
+    # de "ainda não temos" — frontend mostra mensagens diferentes.
+    texto_integral_unavailable: bool = False
     descritores: list[str] = []
     legislacao_nacional: str | None = None
     jurisprudencia_nacional: str | None = None
