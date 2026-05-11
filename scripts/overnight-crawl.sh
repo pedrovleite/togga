@@ -21,7 +21,33 @@ HC_URL="${HC_PING_URL:-}"
 
 cd /opt/togga
 
-SPIDERS=(stj sta tc tcon trl trp trc trg tre tcas tcan)
+# Story 12.3: ordem dinâmica para rotação justa. Tribunais ainda em
+# backfill (full_pass NULL) primeiro, depois por staleness ascendente.
+# Override com SPIDERS_OVERRIDE="stj sta tc ..." em emergência.
+SPIDERS_FALLBACK=(stj sta tc tcon trl trp trc trg tre tcas tcan)
+if [ -n "${SPIDERS_OVERRIDE:-}" ]; then
+    read -ra SPIDERS <<< "$SPIDERS_OVERRIDE"
+else
+    SPIDERS_ORDERED=$(docker compose -f docker-compose.prod.yml exec -T db psql -U postgres -d togga -t -A -c "
+        SELECT LOWER(tribunal)
+        FROM crawl_cursor
+        WHERE tribunal IN ('STJ','STA','TC','TCON','TRL','TRP','TRC','TRG','TRE','TCAS','TCAN')
+        ORDER BY (last_completed_full_pass_at IS NULL) DESC,
+                 last_run_finished_at ASC NULLS FIRST;
+    " 2>/dev/null | tr -d '\r' | tr '\n' ' ')
+    if [ -n "$SPIDERS_ORDERED" ]; then
+        read -ra SPIDERS <<< "$SPIDERS_ORDERED"
+        # Tribunais sem linha em crawl_cursor (caso raro) — anexar no fim.
+        for s in "${SPIDERS_FALLBACK[@]}"; do
+            found=0
+            for x in "${SPIDERS[@]}"; do [ "$x" = "$s" ] && found=1 && break; done
+            [ $found -eq 0 ] && SPIDERS+=("$s")
+        done
+    else
+        SPIDERS=("${SPIDERS_FALLBACK[@]}")
+    fi
+fi
+
 MAX_PARALLEL="${MAX_PARALLEL:-2}"
 WATCHDOG_STALL_MIN="${WATCHDOG_STALL_MIN:-10}"
 
@@ -34,6 +60,7 @@ START=$(date +%s)
 COUNT_BEFORE=$(docker compose -f docker-compose.prod.yml exec -T db psql -U postgres -d togga -t -A -c "SELECT COUNT(*) FROM acordaos;" | tr -d '[:space:]')
 
 log "=== $(date) Overnight crawl: ${TOTAL}s ($((TOTAL/60)) min) | parallel=$MAX_PARALLEL | stall=${WATCHDOG_STALL_MIN}min | db: $COUNT_BEFORE | log: $LOG_FILE ==="
+log "=== order: ${SPIDERS[*]} ==="
 
 # Watchdog: SIGTERM containers cujo crawl_cursor.updated_at não avança
 # em WATCHDOG_STALL_MIN. Diagnóstico Story 12.1 (Anexo A do épico)
