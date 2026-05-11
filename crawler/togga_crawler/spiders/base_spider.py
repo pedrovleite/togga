@@ -248,29 +248,39 @@ class BaseDGSISpider(scrapy.Spider):
         if self.limit and self._count >= self.limit:
             return
 
-        # Look for "Next" pagination link
-        # DGSI uses ?OpenDatabase&Start=N for pagination
+        # Look for "Next" pagination link.
+        # DGSI uses ?OpenDatabase&Start=N for pagination.
         next_links = response.xpath(
             '//a[contains(@href, "Start=")]/@href'
         ).getall()
 
-        if next_links:
-            # Find the smallest Start value greater than current (true next page)
-            best_start = None
-            best_href = None
-            for href in next_links:
-                m = re.search(r"Start=(\d+)", href)
-                if m:
-                    start_val = int(m.group(1))
-                    if start_val > current_start and (best_start is None or start_val < best_start):
-                        best_start = start_val
-                        best_href = href
+        best_start = None
+        best_href = None
+        for href in next_links:
+            m = re.search(r"Start=(\d+)", href)
+            if m:
+                start_val = int(m.group(1))
+                if start_val > current_start and (best_start is None or start_val < best_start):
+                    best_start = start_val
+                    best_href = href
 
-            if best_href:
-                next_url = urljoin(response.url, best_href)
-                yield scrapy.Request(
-                    next_url, callback=self.parse_index, dont_filter=True
-                )
+        if best_href:
+            next_url = urljoin(response.url, best_href)
+            yield scrapy.Request(
+                next_url, callback=self.parse_index, dont_filter=True
+            )
+            return
+
+        # Page had acordão links but no Next pagination → natural end.
+        # Story 12.2: TC/TCON/TRL hit this branch and previously fell
+        # through without marking full_pass.
+        logger.info(
+            "%s: index page at Start=%d has no further pagination — end of index.",
+            self.tribunal, current_start,
+        )
+        self._reached_end_of_index = True
+        if self._delta_pages is None:
+            self._persist_cursor()
 
     @staticmethod
     def _with_expand_section(url: str) -> str:
