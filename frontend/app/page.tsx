@@ -42,13 +42,6 @@ export default async function Home() {
               </span>
               Tribunais
             </div>
-            <div className="h-8 w-px bg-neutral-200 dark:bg-neutral-700" />
-            <div>
-              <span className="block text-2xl font-semibold text-foreground">
-                {stats.total_descritores.toLocaleString("pt-PT")}
-              </span>
-              Descritores
-            </div>
           </div>
         )}
 
