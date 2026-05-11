@@ -18,12 +18,38 @@ log() { echo "$@" | tee -a "$LOG_FILE"; }
 
 HC_URL="${HC_PING_URL:-}"
 [ -n "$HC_URL" ] && curl -fsS -m 10 --retry 3 -o /dev/null "$HC_URL/start" || true
-trap '_rc=$?; [ -n "$HC_URL" ] && curl -fsS -m 10 --retry 3 -o /dev/null "$HC_URL/$_rc" || true' EXIT
 
 cd /opt/togga
 
-SPIDERS=(stj sta tc tcon trl trp trc trg tre tcas tcan)
+# Story 12.3: ordem dinâmica para rotação justa. Tribunais ainda em
+# backfill (full_pass NULL) primeiro, depois por staleness ascendente.
+# Override com SPIDERS_OVERRIDE="stj sta tc ..." em emergência.
+SPIDERS_FALLBACK=(stj sta tc tcon trl trp trc trg tre tcas tcan)
+if [ -n "${SPIDERS_OVERRIDE:-}" ]; then
+    read -ra SPIDERS <<< "$SPIDERS_OVERRIDE"
+else
+    SPIDERS_ORDERED=$(docker compose -f docker-compose.prod.yml exec -T db psql -U postgres -d togga -t -A -c "
+        SELECT LOWER(tribunal)
+        FROM crawl_cursor
+        WHERE tribunal IN ('STJ','STA','TC','TCON','TRL','TRP','TRC','TRG','TRE','TCAS','TCAN')
+        ORDER BY (last_completed_full_pass_at IS NULL) DESC,
+                 last_run_finished_at ASC NULLS FIRST;
+    " 2>/dev/null | tr -d '\r' | tr '\n' ' ')
+    if [ -n "$SPIDERS_ORDERED" ]; then
+        read -ra SPIDERS <<< "$SPIDERS_ORDERED"
+        # Tribunais sem linha em crawl_cursor (caso raro) — anexar no fim.
+        for s in "${SPIDERS_FALLBACK[@]}"; do
+            found=0
+            for x in "${SPIDERS[@]}"; do [ "$x" = "$s" ] && found=1 && break; done
+            [ $found -eq 0 ] && SPIDERS+=("$s")
+        done
+    else
+        SPIDERS=("${SPIDERS_FALLBACK[@]}")
+    fi
+fi
+
 MAX_PARALLEL="${MAX_PARALLEL:-2}"
+WATCHDOG_STALL_MIN="${WATCHDOG_STALL_MIN:-10}"
 
 # Janela 22h–06h. Spiders devem terminar antes mas damos hard-stop.
 NOW=$(date +%s)
@@ -33,7 +59,37 @@ TOTAL=$((END - NOW))
 START=$(date +%s)
 COUNT_BEFORE=$(docker compose -f docker-compose.prod.yml exec -T db psql -U postgres -d togga -t -A -c "SELECT COUNT(*) FROM acordaos;" | tr -d '[:space:]')
 
-log "=== $(date) Overnight crawl: ${TOTAL}s ($((TOTAL/60)) min) | parallel=$MAX_PARALLEL | db: $COUNT_BEFORE | log: $LOG_FILE ==="
+log "=== $(date) Overnight crawl: ${TOTAL}s ($((TOTAL/60)) min) | parallel=$MAX_PARALLEL | stall=${WATCHDOG_STALL_MIN}min | db: $COUNT_BEFORE | log: $LOG_FILE ==="
+log "=== order: ${SPIDERS[*]} ==="
+
+# Watchdog: SIGTERM containers cujo crawl_cursor.updated_at não avança
+# em WATCHDOG_STALL_MIN. Diagnóstico Story 12.1 (Anexo A do épico)
+# mostrou que DGSI pode parar de responder por horas — Scrapy não
+# detecta sozinho, fica em retry loop silencioso. Watchdog liberta
+# o slot para o próximo tribunal na fila.
+watchdog() {
+    while true; do
+        sleep 60
+        for container in $(docker ps --filter "name=togga-overnight-" --format '{{.Names}}' 2>/dev/null); do
+            local spider
+            spider=$(echo "$container" | sed -E 's/.*togga-overnight-([a-z]+)-[0-9]+.*/\1/')
+            [ -z "$spider" ] && continue
+
+            local age
+            age=$(docker compose -f docker-compose.prod.yml exec -T db psql -U postgres -d togga -t -A -c \
+                "SELECT EXTRACT(EPOCH FROM (NOW() - updated_at))::int FROM crawl_cursor WHERE tribunal=UPPER('$spider') AND last_run_started_at IS NOT NULL AND updated_at > last_run_started_at;" 2>/dev/null | tr -d '[:space:]')
+
+            if [ -n "$age" ] && [ "$age" -gt $((WATCHDOG_STALL_MIN * 60)) ]; then
+                log "watchdog: $spider cursor stalled $((age/60))min — SIGTERM $container"
+                docker kill --signal=TERM "$container" >/dev/null 2>&1 || true
+            fi
+        done
+    done
+}
+
+watchdog &
+WATCHDOG_PID=$!
+trap '_rc=$?; kill $WATCHDOG_PID 2>/dev/null || true; [ -n "$HC_URL" ] && curl -fsS -m 10 --retry 3 -o /dev/null "$HC_URL/$_rc" || true' EXIT
 
 # Run a single spider with cursor-aware backfill mode.
 # Cursor (Story 11.1) tracks where each spider stopped; the spider
@@ -56,22 +112,35 @@ run_spider() {
         2>&1 | tee -a "$LOG_FILE" | grep -E 'item_scraped_count|finish_reason|Failed to process|Traceback|cursor persisted|^[A-Za-z][A-Za-z.]*Error' || true
 }
 
-# Parallel scheduler with bash `wait -n` — keep up to MAX_PARALLEL
-# spiders running concurrently.
-running=0
+# Parallel scheduler: keep up to MAX_PARALLEL spiders running. Track
+# spider PIDs explicitly so `wait` doesn't block on the watchdog.
+SPIDER_PIDS=()
+prune_spider_pids() {
+    local new=()
+    for pid in "${SPIDER_PIDS[@]}"; do
+        kill -0 "$pid" 2>/dev/null && new+=("$pid")
+    done
+    SPIDER_PIDS=("${new[@]}")
+}
+
 for s in "${SPIDERS[@]}"; do
-    while [ "$running" -ge "$MAX_PARALLEL" ]; do
-        wait -n || true
-        running=$((running - 1))
+    while [ "${#SPIDER_PIDS[@]}" -ge "$MAX_PARALLEL" ]; do
+        wait -n "${SPIDER_PIDS[@]}" 2>/dev/null || true
+        prune_spider_pids
     done
     run_spider "$s" &
-    running=$((running + 1))
+    SPIDER_PIDS+=($!)
     # Small stagger so they don't all hit the index page at the same instant.
     sleep 5
 done
 
-# Drain remaining
-wait
+# Drain remaining spiders (not the watchdog).
+for pid in "${SPIDER_PIDS[@]}"; do
+    wait "$pid" 2>/dev/null || true
+done
+
+# Stop watchdog before post-processing.
+kill "$WATCHDOG_PID" 2>/dev/null || true
 
 log "=== $(date) Re-indexing Meilisearch (incremental) ==="
 docker compose -f docker-compose.prod.yml --profile crawl run --rm crawler \
