@@ -146,11 +146,56 @@ inteira, **so that** todos os tribunais avançam ao longo da semana.
 
 ## Anexo A: Investigação do hang TRP
 
-> _Preencher depois de inspeccionar os logs do container `togga-overnight-trp-*`._
+**Diagnóstico (2026-05-11):** flap de rede/DGSI, **não bug do TRP**.
+
+### Evidência dos stats finais
 
 ```
-Hypothesis 1: DGSI 503/429 + AutoThrottle delay maxxed out
-Hypothesis 2: TCP hang on a specific acordão fetch
-Hypothesis 3: Pipeline lock contention
-Hypothesis 4: Scrapy Twisted reactor deadlock
+'downloader/exception_type_count/scrapy.exceptions.DownloadTimeoutError': 302
+'retry/count': 302
+'retry/reason_count/scrapy.exceptions.DownloadTimeoutError': 302
+'downloader/request_count': 382
+'downloader/response_count': 80        # apenas 80 respostas para 382 pedidos
+'response_received_count': 80
+'scheduler/enqueued': 4304             # 4304 enfileirados, só 381 dequeued
+'item_scraped_count': 39
+'finish_reason': 'closespider_timeout'
 ```
+
+### Cronologia
+
+- 03:24:48 spider arranca
+- 03:25:09–03:28:02 cursor avança 397 → 3 862 em 8 saltos (normal)
+- 03:28:02 último `parse_index INFO` — "Found 100 acordao links"
+- 03:28:50 logstats: 80 pages crawled, 39 items scraped
+- **03:28:50 → 06:00:00**: logstats reportam **0 pages/min, 0 items/min** durante 2h32m
+- 06:00:02 SIGTERM por `closespider_timeout`
+
+### Causa
+
+302 `DownloadTimeoutError` consecutivos a partir de ~03:29. Como Scrapy
+**não loga timeouts a INFO** (só DEBUG), o log parece silencioso, mas o
+RETRY middleware está a refazer pedidos que falham todos. AutoThrottle
+detecta o stress e dilata `DOWNLOAD_DELAY` para o máximo, estagnando
+completamente. Twisted reactor continua vivo (logstats firing every
+60s) mas zero throughput útil.
+
+**Importante:** o spider TRL/STA paralelo também parou exactamente na
+mesma altura (logstats interleaved mostram contadores congelados em
+4713 pages a partir das 03:29:00). Isto confirma que o DGSI parou de
+responder ao nosso IP, não algo específico do TRP.
+
+### Hipóteses originais
+
+- ❌ DGSI 503/429 + AutoThrottle maxxed — parcialmente: foram timeouts, não 503/429
+- ❌ TCP hang num acordão específico — não, são 302 timeouts em pedidos diferentes
+- ❌ Pipeline lock contention — pipeline saudável (escreveu 39 items quando havia respostas)
+- ❌ Twisted reactor deadlock — reactor a tickar (logstats firing)
+- ✓ **DGSI parou de responder a este IP durante ~2h32m**
+
+### Decisão
+
+Não é razoável tentar diagnosticar/resolver flaps do lado DGSI (fora do
+nosso controlo). A mitigação correta é o **watchdog**: detectar
+estagnação em N min via `crawl_cursor.updated_at` e SIGTERM o
+container, libertando o slot para outro tribunal.
