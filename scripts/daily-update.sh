@@ -30,6 +30,16 @@ trap '_rc=$?; [ -n "$HC_URL" ] && curl -fsS -m 10 --retry 3 -o /dev/null "$HC_UR
 
 cd /opt/togga
 
+# Pre-flight: DGSI alcançável? Se não, sair limpo em vez de gastar
+# ~4min por spider em retries silenciosos (11 spiders × 4min = 44min).
+# Observado em 2026-05-11: DGSI esteve down 03:29–07:14 UTC; delta
+# das 06:30 demorou 44min e disparou healthcheck por exceder grace.
+PROBE_URL="https://www.dgsi.pt/"
+if ! curl -fsS -m 15 -o /dev/null "$PROBE_URL"; then
+    log "=== $(date) DGSI inacessível ($PROBE_URL) — delta skipped ==="
+    exit 0
+fi
+
 SPIDERS=(stj sta tc tcon trl trp trc trg tre tcas tcan)
 DELTA_PAGES="${DELTA_PAGES:-3}"
 START=$(date +%s)
