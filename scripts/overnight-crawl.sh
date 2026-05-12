@@ -75,9 +75,12 @@ watchdog() {
             spider=$(echo "$container" | sed -E 's/.*togga-overnight-([a-z]+)-[0-9]+.*/\1/')
             [ -z "$spider" ] && continue
 
+            # Excluir spiders em drain phase: já marcaram full_pass
+            # nesta run e estão a terminar detalhes in-flight. Durante
+            # o drain o cursor não avança mas o spider está saudável.
             local age
             age=$(docker compose -f docker-compose.prod.yml exec -T db psql -U postgres -d togga -t -A -c \
-                "SELECT EXTRACT(EPOCH FROM (NOW() - updated_at))::int FROM crawl_cursor WHERE tribunal=UPPER('$spider') AND last_run_started_at IS NOT NULL AND updated_at > last_run_started_at;" 2>/dev/null | tr -d '[:space:]')
+                "SELECT EXTRACT(EPOCH FROM (NOW() - updated_at))::int FROM crawl_cursor WHERE tribunal=UPPER('$spider') AND last_run_started_at IS NOT NULL AND updated_at > last_run_started_at AND (last_completed_full_pass_at IS NULL OR last_completed_full_pass_at <= last_run_started_at);" 2>/dev/null | tr -d '[:space:]')
 
             if [ -n "$age" ] && [ "$age" -gt $((WATCHDOG_STALL_MIN * 60)) ]; then
                 log "watchdog: $spider cursor stalled $((age/60))min — SIGTERM $container"
