@@ -33,7 +33,6 @@ async def get_stats(db: asyncpg.Pool = Depends(get_db)) -> dict:
             WHERE data_sessao IS NOT NULL
             GROUP BY ano
             ORDER BY ano DESC
-            LIMIT 20
             """
         )
 
