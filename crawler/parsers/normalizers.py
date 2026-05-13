@@ -157,6 +157,22 @@ def extract_decision_date_from_text(texto: str) -> Optional[str]:
     if not candidates:
         return None
 
-    # Posição mais à frente no tail → mais perto das assinaturas
-    candidates.sort(key=lambda c: c[0])
-    return candidates[-1][1]
+    # Preferir candidatos imediatamente precedidos por uma cidade portuguesa
+    # ("Lisboa, 26/09/2006") — isto distingue a data da decisão de datas
+    # citadas em footnotes (que não vêm precedidas por uma cidade).
+    cities_pat = re.compile(
+        r"(Lisboa|Porto|Coimbra|Guimarães|Évora|Faro|Bragança|Viseu|Aveiro|Beja|"
+        r"Castelo Branco|Funchal|Leiria|Madeira|Portalegre|Santarém|Setúbal|"
+        r"Viana do Castelo|Vila Real|Ponta Delgada),\s*$",
+        re.IGNORECASE,
+    )
+    with_city = [c for c in candidates if cities_pat.search(tail[:c[0]])]
+    if not with_city:
+        # Sem marker de cidade não há forma fiável de distinguir a data
+        # da decisão de citações em footnotes — preferimos NULL a um
+        # palpite errado.
+        return None
+
+    # Posição mais à frente → mais perto das assinaturas
+    with_city.sort(key=lambda c: c[0])
+    return with_city[-1][1]

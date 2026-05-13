@@ -202,6 +202,13 @@ def parse_acordao(raw_body: bytes, tribunal: str) -> Optional[dict]:
                 data["data_sessao"], recovered,
             )
             data["data_sessao"] = recovered
+        else:
+            logger.warning(
+                "Acordao %s/%s: data_sessao mangled (%s) e sem marker no texto — NULL.",
+                data.get("tribunal"), data.get("processo"),
+                data["data_sessao"],
+            )
+            data["data_sessao"] = None
 
     # Normalize relator name
     if data["relator"]:
