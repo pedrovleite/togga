@@ -119,7 +119,10 @@ def extract_decision_date_from_text(texto: str) -> Optional[str]:
     if not texto:
         return None
 
-    tail = texto[-3000:]
+    # Procuramos no texto inteiro: a data da decisão pode aparecer
+    # antes de footnotes longos (caso TCAS/00664/05). O filtro por
+    # marker de cidade abaixo desempata.
+    tail = texto
     candidates: list[tuple[int, str]] = []
 
     def _maybe_add(pos: int, year: int, month: int, day: int) -> None:
