@@ -121,6 +121,26 @@ class PostgresPipeline:
 
     def _upsert_acordao(self, item):
         """Insert or update an acordao. Only updates if the content hash differs."""
+        # DGSI publica a mesma URL com múltiplos identificadores de processo
+        # (ex.: "1384/03 – 1ª" e "1384/03 – 2ª" referenciam a mesma página).
+        # A constraint UNIQUE(url_original) faria a INSERT falhar e fazia
+        # rollback do batch inteiro (49 itens). Pre-check evita o conflito.
+        self.cursor.execute(
+            """
+            SELECT 1 FROM acordaos
+            WHERE url_original = %s
+              AND (tribunal, processo) != (%s, %s)
+            LIMIT 1
+            """,
+            (item.get("url_original"), item.get("tribunal"), item.get("processo")),
+        )
+        if self.cursor.fetchone():
+            logger.info(
+                "%s/%s: skipping — url_original já associada a outro processo",
+                item.get("tribunal"), item.get("processo"),
+            )
+            return
+
         # Compute the "DGSI didn't publish texto_integral" flag based on
         # what the parser produced for this fetch. Story 11.9.
         texto = item.get("texto_integral") or ""
