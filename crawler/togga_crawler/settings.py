@@ -7,8 +7,10 @@ NEWSPIDER_MODULE = "togga_crawler.spiders"
 ROBOTSTXT_OBEY = True
 USER_AGENT = "Togga/1.0 (+https://togga.pt; contacto@togga.pt)"
 
-# Rate limiting
-DOWNLOAD_DELAY = 2.0
+# Rate limiting. Reduzido a 1.0 durante o sprint de backfill agressivo
+# (semana 2026-05-13 → 2026-05-20). Com MAX_PARALLEL=3 isto dá ~3 req/s
+# global ao DGSI. Reverter para 2.0 após o backfill estabilizar.
+DOWNLOAD_DELAY = 1.0
 CONCURRENT_REQUESTS = 1
 RANDOMIZE_DOWNLOAD_DELAY = True
 DOWNLOAD_TIMEOUT = 30

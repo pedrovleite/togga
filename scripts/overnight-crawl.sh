@@ -1,13 +1,15 @@
 #!/bin/bash
-# Backfill noturno paralelo: corre até MAX_PARALLEL spiders em
-# simultâneo, cada um a retomar do crawl_cursor (Story 11.1).
-# Cada spider mantém o seu DOWNLOAD_DELAY=2s independente; soma
-# global no DGSI = MAX_PARALLEL × 0.5 req/s ≈ 1.5 req/s a 3 paralelos.
+# Backfill paralelo: corre até MAX_PARALLEL spiders em simultâneo,
+# cada um a retomar do crawl_cursor (Story 11.1).
 #
-# Ramp recomendado: 1 noite com MAX_PARALLEL=2 antes de subir a 3.
+# Modos:
+# - Normal: 22:00 → 06:00 (8h), MAX_PARALLEL=3, delay=1s no settings.py
+#   Cron: 0 22 * * * /opt/togga/scripts/overnight-crawl.sh
+# - Aggressive (sprint 2026-05-13 → 2026-05-20): roda 4×/dia com janela 5h
+#   Cron: 0 0,6,12,18 * * * OVERNIGHT_HOURS=5 /opt/togga/scripts/overnight-crawl.sh
+#
+# Flock evita overlap se uma run anterior ainda estiver activa.
 # Em emergência: `MAX_PARALLEL=1 ./scripts/overnight-crawl.sh`
-#
-# Cron: 0 22 * * * /opt/togga/scripts/overnight-crawl.sh
 set -e
 
 LOG_DIR="${TOGGA_LOG_DIR:-/var/log/togga}"
@@ -15,6 +17,14 @@ mkdir -p "$LOG_DIR"
 LOG_FILE="$LOG_DIR/overnight-$(date +%Y-%m-%d).log"
 
 log() { echo "$@" | tee -a "$LOG_FILE"; }
+
+# Lock simples para evitar overlap entre runs consecutivas (modo aggressive).
+LOCK="/var/lock/togga-overnight.lock"
+exec 9>"$LOCK"
+if ! flock -n 9; then
+    log "$(date) overnight já em execução (lock $LOCK) — saindo."
+    exit 0
+fi
 
 HC_URL="${HC_PING_URL:-}"
 [ -n "$HC_URL" ] && curl -fsS -m 10 --retry 3 -o /dev/null "$HC_URL/start" || true
@@ -48,12 +58,14 @@ else
     fi
 fi
 
-MAX_PARALLEL="${MAX_PARALLEL:-2}"
+MAX_PARALLEL="${MAX_PARALLEL:-3}"
 WATCHDOG_STALL_MIN="${WATCHDOG_STALL_MIN:-10}"
+OVERNIGHT_HOURS="${OVERNIGHT_HOURS:-8}"
 
-# Janela 22h–06h. Spiders devem terminar antes mas damos hard-stop.
+# Janela configurável via OVERNIGHT_HOURS. Default 8h (modo nocturno).
+# No modo aggressive corre 4×/dia com OVERNIGHT_HOURS=5.
 NOW=$(date +%s)
-END=$(date -d "tomorrow 06:00" +%s)
+END=$(( NOW + OVERNIGHT_HOURS * 3600 ))
 TOTAL=$((END - NOW))
 
 START=$(date +%s)
