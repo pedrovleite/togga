@@ -297,6 +297,49 @@ class LogResponse(BaseModel):
     content: str
 
 
+# Estimativas do tamanho do índice DGSI por tribunal. Baseado em
+# observações dos cursors (last_start no fim do índice quando full_pass).
+# Para tribunais ainda em backfill, são limites inferiores (universo
+# real pode ser maior).
+TRIBUNAL_INDEX_SIZE = {
+    "STJ": 73000,
+    "STA": 89700,
+    "TC": 6107,
+    "TCON": 1235,
+    "TRL": 60263,
+    "TRP": 63500,
+    "TRC": 16446,
+    "TRG": 15439,
+    "TRE": 17885,
+    "TCAS": 30281,
+    "TCAN": 20412,
+}
+
+
+class TribunalStatus(BaseModel):
+    tribunal: str
+    db_count: int
+    index_estimate: int
+    coverage_pct: float
+    last_start: int | None = None
+    last_run_started_at: datetime | None = None
+    last_run_finished_at: datetime | None = None
+    last_completed_full_pass_at: datetime | None = None
+    cursor_age_min: int | None = None  # mins desde último write
+    running_now: bool = False  # heurística: cursor escrito últimos 15 min
+
+
+class CrawlerStatus(BaseModel):
+    total_db: int
+    total_index_estimate: int
+    overall_coverage_pct: float
+    tribunais: list[TribunalStatus]
+    recent_watchdog_kills_24h: int
+    recent_errors_24h: list[str]
+    last_overnight_log_mtime: datetime | None
+    last_overnight_log_size_bytes: int | None
+
+
 @router.get("/logs/services", response_model=list[str])
 async def list_log_services(
     admin: dict = Depends(require_admin),
@@ -335,6 +378,110 @@ async def get_logs(
         size_bytes=stat.st_size,
         mtime=datetime.fromtimestamp(stat.st_mtime),
         content=content,
+    )
+
+
+@router.get("/crawler-status", response_model=CrawlerStatus)
+async def crawler_status(
+    admin: dict = Depends(require_admin),
+    db: asyncpg.Pool = Depends(get_db),
+) -> CrawlerStatus:
+    """Visão geral do estado do crawler: cobertura, runs activas, erros."""
+    rows = await db.fetch(
+        """
+        SELECT
+            cc.tribunal,
+            COALESCE(c.db_count, 0) AS db_count,
+            cc.last_start,
+            cc.last_run_started_at,
+            cc.last_run_finished_at,
+            cc.last_completed_full_pass_at,
+            EXTRACT(EPOCH FROM (NOW() - cc.updated_at))::int / 60 AS cursor_age_min
+        FROM crawl_cursor cc
+        LEFT JOIN (
+            SELECT tribunal, COUNT(*) AS db_count
+            FROM acordaos WHERE removed_at IS NULL GROUP BY tribunal
+        ) c ON c.tribunal = cc.tribunal
+        ORDER BY cc.tribunal
+        """,
+    )
+
+    tribunais: list[TribunalStatus] = []
+    total_db = 0
+    total_index = 0
+    for r in rows:
+        idx_est = TRIBUNAL_INDEX_SIZE.get(r["tribunal"], 0)
+        db_count = r["db_count"] or 0
+        cov = (db_count / idx_est * 100) if idx_est else 0.0
+        age = r["cursor_age_min"]
+        # Heurística "running now": cursor escrito nos últimos 15 min
+        # E não tem last_run_finished_at mais recente que o updated_at.
+        running = (
+            age is not None and age < 15
+            and (r["last_run_finished_at"] is None
+                 or r["last_run_started_at"] > r["last_run_finished_at"])
+        )
+        tribunais.append(TribunalStatus(
+            tribunal=r["tribunal"],
+            db_count=db_count,
+            index_estimate=idx_est,
+            coverage_pct=round(cov, 1),
+            last_start=r["last_start"],
+            last_run_started_at=r["last_run_started_at"],
+            last_run_finished_at=r["last_run_finished_at"],
+            last_completed_full_pass_at=r["last_completed_full_pass_at"],
+            cursor_age_min=int(age) if age is not None else None,
+            running_now=running,
+        ))
+        total_db += db_count
+        total_index += idx_est
+
+    overall = (total_db / total_index * 100) if total_index else 0.0
+
+    # Inspecionar log overnight de hoje para watchdog kills + errors críticos
+    today = datetime.utcnow().date().isoformat()
+    log_path = Path(f"/host-logs/togga/overnight-{today}.log")
+    watchdog_kills = 0
+    errors: list[str] = []
+    log_mtime = None
+    log_size = None
+    if log_path.exists():
+        stat = log_path.stat()
+        log_mtime = datetime.fromtimestamp(stat.st_mtime)
+        log_size = stat.st_size
+        try:
+            with log_path.open("r", encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    if "watchdog:" in line and "SIGTERM" in line:
+                        watchdog_kills += 1
+                    elif (
+                        "ERROR" in line
+                        and "ScrapyDeprecationWarning" not in line
+                        and "py.warnings" not in line
+                    ):
+                        errors.append(line.rstrip()[:300])
+        except OSError:
+            pass
+    # Mostrar últimos 20 erros únicos
+    seen: set[str] = set()
+    unique_errors: list[str] = []
+    for e in reversed(errors):
+        key = e[:80]
+        if key not in seen:
+            seen.add(key)
+            unique_errors.append(e)
+        if len(unique_errors) >= 20:
+            break
+
+    return CrawlerStatus(
+        total_db=total_db,
+        total_index_estimate=total_index,
+        overall_coverage_pct=round(overall, 1),
+        tribunais=tribunais,
+        recent_watchdog_kills_24h=watchdog_kills,
+        recent_errors_24h=unique_errors,
+        last_overnight_log_mtime=log_mtime,
+        last_overnight_log_size_bytes=log_size,
     )
 
 

@@ -173,6 +173,12 @@ export default function AdminPage() {
         <h1 className="text-2xl font-bold">Admin</h1>
         <div className="flex gap-2">
           <Link
+            href="/admin/crawler"
+            className="rounded-lg border border-neutral-200 px-3 py-1.5 text-sm hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
+          >
+            Crawler
+          </Link>
+          <Link
             href="/admin/logs"
             className="rounded-lg border border-neutral-200 px-3 py-1.5 text-sm hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
           >

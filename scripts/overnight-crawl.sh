@@ -120,11 +120,16 @@ run_spider() {
 
     local container="togga-overnight-$s-$(date +%s)"
     log "--- $(date) $s (timeout ${timeout}s ≈ $((timeout/60)) min) ---"
+    # Filtramos deprecation warnings de Scrapy (40+ por run, pura noise)
+    # antes de chegar ao log file e ao filtro stdout.
     docker compose -f docker-compose.prod.yml --profile crawl run --rm \
         --name "$container" crawler \
         scrapy crawl "$s" \
         -s CLOSESPIDER_TIMEOUT=$timeout \
-        2>&1 | tee -a "$LOG_FILE" | grep -E 'item_scraped_count|finish_reason|Failed to process|Traceback|cursor persisted|^[A-Za-z][A-Za-z.]*Error' || true
+        2>&1 \
+        | grep -vE 'ScrapyDeprecationWarning|\[py\.warnings\] WARNING' \
+        | tee -a "$LOG_FILE" \
+        | grep -E 'item_scraped_count|finish_reason|Failed to process|Traceback|cursor persisted|^[A-Za-z][A-Za-z.]*Error' || true
 }
 
 # Parallel scheduler: keep up to MAX_PARALLEL spiders running. Track
@@ -165,7 +170,14 @@ ELAPSED=$(( $(date +%s) - START ))
 COUNT_AFTER=$(docker compose -f docker-compose.prod.yml exec -T db psql -U postgres -d togga -t -A -c "SELECT COUNT(*) FROM acordaos;" | tr -d '[:space:]')
 NOVOS=$(( COUNT_AFTER - COUNT_BEFORE ))
 
-log "=== $(date) DONE — total ${ELAPSED}s, +${NOVOS} novos (db: $COUNT_AFTER) ==="
+# Sumário do run para visibilidade rápida no log.
+WATCHDOG_KILLS=$(grep -c 'watchdog:.*SIGTERM' "$LOG_FILE" 2>/dev/null || echo 0)
+ERROR_COUNT=$(grep -cE '^[0-9-]+ [0-9:,]+ \[[^]]+\] ERROR' "$LOG_FILE" 2>/dev/null || echo 0)
+FULL_PASS_NEW=$(docker compose -f docker-compose.prod.yml exec -T db psql -U postgres -d togga -t -A -c \
+    "SELECT STRING_AGG(tribunal, ',') FROM crawl_cursor WHERE last_completed_full_pass_at > NOW() - INTERVAL '$((OVERNIGHT_HOURS + 1)) hours';" 2>/dev/null | tr -d '[:space:]')
+
+log "=== $(date) DONE — ${ELAPSED}s, +${NOVOS} novos (db: $COUNT_AFTER) ==="
+log "    Summary: watchdog_kills=$WATCHDOG_KILLS | errors=$ERROR_COUNT | full_pass marked: ${FULL_PASS_NEW:-none}"
 
 docker compose -f docker-compose.prod.yml exec -T db psql -U postgres -d togga -c \
     "INSERT INTO admin_audit_log (admin_id, acao, detalhes) VALUES (NULL, 'system_overnight_crawl', '{\"duracao_seg\": $ELAPSED, \"novos\": $NOVOS, \"total\": $COUNT_AFTER, \"parallel\": $MAX_PARALLEL}'::jsonb);" \
