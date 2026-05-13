@@ -5,7 +5,12 @@ from typing import Optional
 from bs4 import BeautifulSoup
 
 from parsers.encoding_utils import decode_response
-from parsers.normalizers import normalize_descritor, normalize_relator, parse_date
+from parsers.normalizers import (
+    extract_decision_date_from_text,
+    normalize_descritor,
+    normalize_relator,
+    parse_date,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -185,6 +190,18 @@ def parse_acordao(raw_body: bytes, tribunal: str) -> Optional[dict]:
                 data.get("tribunal"), data.get("processo"), data["data_sessao"],
             )
             data["data_sessao"] = None
+
+    # Fallback: DGSI ocasionalmente publica ano mangled (ex.: "0201-06-29"
+    # em vez de "2017-06-29"). A data real está no fim do texto integral.
+    if data["data_sessao"] and data["data_sessao"][:4].isdigit() and int(data["data_sessao"][:4]) < 1000:
+        recovered = extract_decision_date_from_text(data.get("texto_integral") or "")
+        if recovered:
+            logger.warning(
+                "Acordao %s/%s: data_sessao mangled (%s) — recovered from texto: %s",
+                data.get("tribunal"), data.get("processo"),
+                data["data_sessao"], recovered,
+            )
+            data["data_sessao"] = recovered
 
     # Normalize relator name
     if data["relator"]:

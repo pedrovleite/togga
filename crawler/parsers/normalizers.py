@@ -95,3 +95,68 @@ def parse_date(raw: str) -> Optional[str]:
     except (ValueError, OverflowError):
         logger.warning("Could not parse date: '%s'", raw)
         return None
+
+
+MONTHS_PT = {
+    "janeiro": 1, "fevereiro": 2, "marco": 3, "março": 3, "abril": 4,
+    "maio": 5, "junho": 6, "julho": 7, "agosto": 8,
+    "setembro": 9, "outubro": 10, "novembro": 11, "dezembro": 12,
+}
+
+
+def extract_decision_date_from_text(texto: str) -> Optional[str]:
+    """Find the decision date inside the body of an acordão.
+
+    DGSI occasionally publishes acordãos with a mangled year in the
+    metadata field (e.g., 0201-06-29 in vez de 2017-06-29). A data real
+    quase sempre aparece no fim do texto integral, junto às assinaturas
+    ("Cidade, DD de Mês de AAAA" ou "Cidade, DD/MM/AAAA").
+
+    Estratégia: procurar todas as datas candidatas nos últimos 3000
+    caracteres e devolver a que aparece mais perto do fim do texto
+    (data de decisão tende a vir antes das assinaturas, não nas citações).
+    """
+    if not texto:
+        return None
+
+    tail = texto[-3000:]
+    candidates: list[tuple[int, str]] = []
+
+    def _maybe_add(pos: int, year: int, month: int, day: int) -> None:
+        if not (1 <= day <= 31 and 1 <= month <= 12 and 1990 <= year <= 2100):
+            return
+        candidates.append((pos, f"{year:04d}-{month:02d}-{day:02d}"))
+
+    # "DD de Mês de AAAA"
+    for m in re.finditer(
+        r"(\d{1,2})\s+de\s+([A-Za-zçÇãÃéÉêÊóÓ]+)\s+de\s+(\d{4})",
+        tail,
+    ):
+        month = MONTHS_PT.get(m.group(2).lower())
+        if month:
+            _maybe_add(m.start(), int(m.group(3)), month, int(m.group(1)))
+
+    # "DD/MM/AAAA", "DD-MM-AAAA", "DD.MM.AAAA" (also 3-dig year like "013").
+    # Lookbehind/ahead evitam matches dentro de "2017/10/26" como "17/10/26".
+    for m in re.finditer(r"(?<!\d)(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})(?!\d)", tail):
+        day, month, year_raw = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        # 2-3 digit year → assume 2000s (00-30 = 2000-2030; otherwise skip)
+        if year_raw < 100:
+            year = 2000 + year_raw if year_raw <= 30 else 1900 + year_raw
+        elif year_raw < 1000:
+            year = 2000 + (year_raw % 100) if year_raw % 100 <= 30 else None
+        else:
+            year = year_raw
+        if year:
+            _maybe_add(m.start(), year, month, day)
+
+    # "AAAA/MM/DD"
+    for m in re.finditer(r"(?<!\d)(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})(?!\d)", tail):
+        _maybe_add(m.start(), int(m.group(1)), int(m.group(2)), int(m.group(3)))
+
+    if not candidates:
+        return None
+
+    # Posição mais à frente no tail → mais perto das assinaturas
+    candidates.sort(key=lambda c: c[0])
+    return candidates[-1][1]
