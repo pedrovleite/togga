@@ -214,12 +214,15 @@ def parse_acordao(raw_body: bytes, tribunal: str) -> Optional[dict]:
     if data["relator"]:
         data["relator"] = normalize_relator(data["relator"])
 
-    # Split descritores by newlines (they come as multi-line text)
+    # Split descritores by newlines (they come as multi-line text).
+    # Devolve pares (raw, normalized): raw preserva acentos/capitalização
+    # para display em `descritores.nome`; normalized vai para
+    # `nome_normalizado` (chave UNIQUE de lookup).
     raw_descritores = data.get("descritores", "")
     if isinstance(raw_descritores, str) and raw_descritores:
         lines = raw_descritores.replace("\r", "").split("\n")
         data["descritores"] = [
-            normalize_descritor(line)
+            (line.strip(), normalize_descritor(line))
             for line in lines
             if line.strip()
         ]

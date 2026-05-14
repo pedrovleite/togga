@@ -55,8 +55,8 @@ CREATE TABLE public.acordaos (
 -- Descritores (tags jurídicas)
 CREATE TABLE public.descritores (
     id               SERIAL PRIMARY KEY,
-    nome             VARCHAR(300) NOT NULL,
-    nome_normalizado VARCHAR(300) NOT NULL,
+    nome             TEXT NOT NULL,
+    nome_normalizado TEXT NOT NULL,
     UNIQUE(nome_normalizado)
 );
 
