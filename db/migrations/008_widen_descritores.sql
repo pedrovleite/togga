@@ -4,14 +4,29 @@
 -- StringDataRightTruncation e o batch inteiro sofre rollback no pipeline.
 --
 -- Solução: converter descritores.nome e nome_normalizado para TEXT.
--- VARCHAR -> TEXT em Postgres é metadata-only quando não há CHECK constraint
--- baseado no tipo — não há table rewrite, lock é instantâneo.
 --
--- O UNIQUE(nome_normalizado) e o índice idx_descritores_nome operam sobre
--- a coluna independentemente do tipo, ficam preservados pelo ALTER TYPE.
--- A view acordaos_recentes referencia d.nome via array_agg, que é
--- tipo-agnóstico — não precisa de DROP/RECREATE.
+-- A view acordaos_recentes referencia d.nome via array_agg. Apesar de
+-- array_agg ser tipo-agnóstico, o dependency tracking do Postgres bloqueia
+-- qualquer ALTER COLUMN TYPE numa coluna usada por view ("cannot alter type
+-- of a column used by a view or rule"). Replicamos o pattern da migration
+-- 002: DROP VIEW -> ALTER -> CREATE VIEW.
+--
+-- Idempotente: DROP VIEW IF EXISTS, e ALTER COLUMN TYPE TEXT numa coluna
+-- já TEXT é no-op em PG.
+
+DROP VIEW IF EXISTS public.acordaos_recentes;
 
 ALTER TABLE public.descritores
     ALTER COLUMN nome TYPE TEXT,
     ALTER COLUMN nome_normalizado TYPE TEXT;
+
+CREATE VIEW public.acordaos_recentes AS
+SELECT
+    a.id, a.tribunal, a.processo, a.data_sessao, a.relator,
+    a.sumario, a.decisao_resumo, a.area_tematica, a.url_original,
+    array_agg(d.nome ORDER BY ad.posicao) FILTER (WHERE d.nome IS NOT NULL) as descritores
+FROM public.acordaos a
+LEFT JOIN public.acordao_descritores ad ON a.id = ad.acordao_id
+LEFT JOIN public.descritores d ON ad.descritor_id = d.id
+GROUP BY a.id
+ORDER BY a.data_sessao DESC;
