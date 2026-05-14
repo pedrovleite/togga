@@ -206,6 +206,25 @@ Homicídio</td></tr>
         assert result["descritores"][2] == ("Homicídio", "homicidio")
         assert result["hash_conteudo"] is not None
 
+    def test_tcan_descritores_split_by_space_dash_space(self):
+        """TCAN: descritores chegam numa só linha separados por ' - ' em vez
+        de <br>+\\n como STJ. Fallback do parser tem de produzir N
+        descritores em vez de 1 blob gigante."""
+        path = os.path.join(FIXTURES_DIR, "tcan", "acordao_1.html")
+        with open(path, "rb") as f:
+            result = parse_acordao(f.read(), "TCAN")
+        assert result is not None
+        assert result["processo"] == "00140/04"
+        # 4 descritores separados por " - ":
+        # CGA - REPOSIÇÃO DE PENSÃO - ART. 140º E 141º DO CPA -
+        # ART. 14º N.º2 DO DL N.º 134/79, DE 18/5
+        assert len(result["descritores"]) == 4
+        nomes_raw = [d[0] for d in result["descritores"]]
+        assert "CGA" in nomes_raw
+        assert "REPOSIÇÃO DE PENSÃO" in nomes_raw
+        # Cada descritor é razoavelmente curto agora (não há blob > 300)
+        assert max(len(n) for n in nomes_raw) < 100
+
     def test_parse_missing_processo_returns_none(self):
         html = b"""
         <html><body>
