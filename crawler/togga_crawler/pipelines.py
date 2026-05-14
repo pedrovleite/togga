@@ -92,9 +92,15 @@ class PostgresPipeline:
                     cleaned = cleaned[:limit]
                 item[field] = cleaned or None
 
+        # SAVEPOINT por item: um item mau (ex.: descritor estranho que
+        # estoure alguma constraint futura) só faz rollback ao próprio
+        # item; o resto do batch continua válido. Antes deste fix, o
+        # `conn.rollback()` no except matava até 49 acórdãos válidos.
         try:
+            self.cursor.execute("SAVEPOINT item_save")
             self._upsert_acordao(item)
             self._upsert_descritores(item)
+            self.cursor.execute("RELEASE SAVEPOINT item_save")
             self._items_since_commit += 1
 
             if self._items_since_commit >= self.BATCH_SIZE:
@@ -114,8 +120,21 @@ class PostgresPipeline:
                 type(e).__name__,
                 str(e)[:200].replace("\n", " "),
             )
-            self.conn.rollback()
-            self._items_since_commit = 0
+            try:
+                # ROLLBACK TO SAVEPOINT desfaz o trabalho do item mas
+                # mantém o savepoint estabelecido (PG docs). Fazer
+                # RELEASE a seguir evita acumular savepoints com o
+                # mesmo nome dentro do batch (cada novo SAVEPOINT
+                # criaria um shadow do anterior até ao commit).
+                self.cursor.execute("ROLLBACK TO SAVEPOINT item_save")
+                self.cursor.execute("RELEASE SAVEPOINT item_save")
+            except Exception:
+                # Savepoint indisponível (ex.: erro antes do SAVEPOINT
+                # passar). Cair para rollback completo para recuperar a
+                # ligação — perdemos o batch, mas pelo menos a conexão
+                # fica utilizável para os próximos itens.
+                self.conn.rollback()
+                self._items_since_commit = 0
 
         return item
 
@@ -199,6 +218,13 @@ class PostgresPipeline:
             params,
         )
 
+    # Sentinela: se um descritor exceder este tamanho, o mais provável é
+    # que o parser não conseguiu separar os descritores (HTML do tribunal
+    # X usa separador diferente) e devolveu um blob com múltiplos
+    # descritores concatenados. Truncamos para gravar na BD (que agora é
+    # TEXT, sem limite duro) mas logamos um warning para diagnosticar.
+    DESCRITOR_LEN_WARN = 500
+
     def _upsert_descritores(self, item):
         """Insert descritores and link them to the acordao."""
         descritores = item.get("descritores") or []
@@ -229,10 +255,29 @@ class PostgresPipeline:
             (acordao_id,),
         )
 
-        for descritor_raw in descritores:
-            normalized = _normalize_descritor(descritor_raw)
+        for entry in descritores:
+            # Aceita (raw, normalized) — formato actual do parser — ou
+            # string (compat retro caso algum spider novo entregue
+            # strings cruas). Em ambos os casos o pipeline normaliza.
+            if isinstance(entry, tuple):
+                descritor_raw, normalized = entry
+                descritor_raw = (descritor_raw or "").strip()
+                if not normalized:
+                    normalized = _normalize_descritor(descritor_raw)
+            else:
+                descritor_raw = (entry or "").strip()
+                normalized = _normalize_descritor(descritor_raw)
+
             if not normalized:
                 continue
+
+            if len(descritor_raw) > self.DESCRITOR_LEN_WARN:
+                logger.warning(
+                    "%s/%s: descritor com %d chars (>%d) — possível"
+                    " falha de separador no parser. Primeiros 100: %r",
+                    tribunal, processo, len(descritor_raw),
+                    self.DESCRITOR_LEN_WARN, descritor_raw[:100],
+                )
 
             # Upsert the descritor
             self.cursor.execute(
@@ -242,7 +287,7 @@ class PostgresPipeline:
                 ON CONFLICT (nome_normalizado) DO NOTHING
                 RETURNING id
                 """,
-                (descritor_raw.strip(), normalized),
+                (descritor_raw, normalized),
             )
             result = self.cursor.fetchone()
             if result:

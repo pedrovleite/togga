@@ -198,7 +198,12 @@ Homicídio</td></tr>
         assert result["votacao"] == "Unanimidade"
         assert result["sumario"] == "Este é o sumário do acordão."
         assert len(result["descritores"]) == 3
-        assert result["descritores"][0] == "direito penal"
+        # Parser entrega (raw, normalized): raw preserva a forma
+        # original do HTML para display; normalized vai para o
+        # nome_normalizado (chave UNIQUE).
+        assert result["descritores"][0] == ("Direito Penal", "direito penal")
+        assert result["descritores"][1] == ("Recurso", "recurso")
+        assert result["descritores"][2] == ("Homicídio", "homicidio")
         assert result["hash_conteudo"] is not None
 
     def test_parse_missing_processo_returns_none(self):
