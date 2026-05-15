@@ -85,7 +85,7 @@ export function NoteEditor({ acordaoId }: { acordaoId: string }) {
             <button
               key={c.value}
               onClick={() => { setCor(c.value); setSaved(false); }}
-              className={`h-4 w-4 rounded-full border-2 ${c.bg} ${cor === c.value ? "ring-2 ring-neutral-400 ring-offset-1" : ""}`}
+              className={`h-4 w-4 rounded-full border-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 dark:focus-visible:ring-white ${c.bg} ${cor === c.value ? "ring-2 ring-neutral-400 ring-offset-1" : ""}`}
               title={c.value}
             />
           ))}
@@ -97,7 +97,7 @@ export function NoteEditor({ acordaoId }: { acordaoId: string }) {
         onBlur={save}
         placeholder="Escrever nota privada sobre este acórdão..."
         rows={3}
-        className="mt-2 w-full resize-y rounded-lg border-0 bg-transparent p-0 text-sm leading-relaxed text-neutral-800 outline-none placeholder:text-neutral-400 dark:text-neutral-200 dark:placeholder:text-neutral-500"
+        className="mt-2 w-full resize-y rounded-lg border-0 bg-transparent p-0 text-sm leading-relaxed text-neutral-800 outline-none placeholder:text-neutral-500 focus-visible:ring-2 focus-visible:ring-neutral-900 dark:text-neutral-200 dark:placeholder:text-neutral-500 dark:focus-visible:ring-white"
       />
       <div className="flex items-center justify-end gap-2 text-xs text-neutral-400">
         {saving && <span>A guardar...</span>}
@@ -105,7 +105,7 @@ export function NoteEditor({ acordaoId }: { acordaoId: string }) {
         {!saved && !saving && (
           <button
             onClick={save}
-            className="font-medium text-neutral-600 hover:text-foreground dark:text-neutral-400"
+            className="rounded font-medium text-neutral-600 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 dark:text-neutral-400 dark:focus-visible:ring-white"
           >
             Guardar
           </button>
