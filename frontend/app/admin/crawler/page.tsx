@@ -29,6 +29,8 @@ interface TribunalStatus {
   running_now: boolean;
   source_breakdown: Record<string, number> | null;
   last_run_stats: TribunalRunStats | null;
+  mode: "delta" | "backfill";
+  cursor_start: number | null;
 }
 
 interface CrawlerStatus {
@@ -170,6 +172,7 @@ export default function CrawlerStatusPage() {
                     <th className="py-2 pr-2 text-right">Índice DGSI</th>
                     <th className="py-2 pr-2 text-right">Cobertura</th>
                     <th className="py-2 pr-2 text-right">Cursor</th>
+                    <th className="py-2 pr-2">Modo</th>
                     <th className="py-2 pr-2 text-right" title="Inserts novos da última run (trabalho útil)">Novos</th>
                     <th className="py-2 pr-2 text-right" title="UPDATEs no-op da última run (trabalho desperdiçado)">Inúteis</th>
                     <th className="py-2 pr-2">Last run</th>
@@ -203,6 +206,23 @@ export default function CrawlerStatusPage() {
                       </td>
                       <td className="py-2 pr-2 text-right tabular-nums text-neutral-500">
                         {t.last_start?.toLocaleString("pt-PT") ?? "—"}
+                      </td>
+                      <td className="py-2 pr-2">
+                        {t.mode === "delta" ? (
+                          <span
+                            className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-300"
+                            title={`cursor_start=${t.cursor_start?.toLocaleString("pt-PT") ?? "?"} (last_start=${t.last_start?.toLocaleString("pt-PT") ?? "?"})`}
+                          >
+                            🔵 delta
+                          </span>
+                        ) : (
+                          <span
+                            className="inline-flex items-center gap-1 rounded-full bg-green-50 px-2 py-0.5 text-xs font-semibold text-green-700 dark:bg-green-950 dark:text-green-300"
+                            title={`cursor_start=${t.cursor_start?.toLocaleString("pt-PT") ?? "?"}`}
+                          >
+                            🟢 backfill
+                          </span>
+                        )}
                       </td>
                       <td className="py-2 pr-2 text-right tabular-nums">
                         {t.last_run_stats ? (
