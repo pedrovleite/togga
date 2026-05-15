@@ -60,8 +60,8 @@ export interface AcordaoSummary {
   processo: string;
   tribunal: string;
   data_sessao: string | null;
-  sumario: string;
-  relator: string;
+  sumario: string | null;
+  relator: string | null;
   area_tematica: string | null;
   decisao_resumo: string | null;
   descritores: string[];
