@@ -1,7 +1,10 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+
+const PLACEHOLDER_FULL = "Pesquisar acórdãos, descritores, processos...";
+const PLACEHOLDER_SHORT = "Pesquisar";
 
 const TRIBUNAIS = [
   "STJ", "STA", "TC", "TCON",
@@ -39,6 +42,17 @@ function SearchBarInner({
       : []
   );
 
+  // Placeholder responsivo: encurta em mobile para não ser cortado.
+  // SSR e first paint = full; useEffect ajusta após hidratação se for mobile.
+  const [placeholder, setPlaceholder] = useState(PLACEHOLDER_FULL);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 639px)");
+    const update = () => setPlaceholder(mq.matches ? PLACEHOLDER_SHORT : PLACEHOLDER_FULL);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+
   function toggle(code: string) {
     setSelected((prev) =>
       prev.includes(code) ? prev.filter((t) => t !== code) : [...prev, code]
@@ -63,7 +77,7 @@ function SearchBarInner({
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Pesquisar acórdãos, descritores, processos..."
+          placeholder={placeholder}
           className="w-full rounded-xl border border-neutral-300 bg-white py-3.5 pl-5 pr-14 text-base shadow-sm outline-none transition placeholder:text-neutral-400 focus:border-neutral-500 focus:ring-2 focus:ring-neutral-200 sm:pr-32 dark:border-neutral-700 dark:bg-neutral-900 dark:placeholder:text-neutral-500 dark:focus:border-neutral-500 dark:focus:ring-neutral-800"
           autoFocus={autoFocus}
         />
