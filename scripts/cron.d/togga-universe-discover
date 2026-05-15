@@ -1,0 +1,18 @@
+# /etc/cron.d/togga-universe-discover
+#
+# Story 1.0 do PRD backfill-efficiency. Auto-discover semanal do
+# tamanho do universo DGSI por tribunal. Monotónico (universo só cresce),
+# probe HTTP único por tribunal, run total ~20s.
+#
+# Instalação:
+#   sudo cp scripts/cron.d/togga-universe-discover /etc/cron.d/
+#   sudo chmod 644 /etc/cron.d/togga-universe-discover
+#
+# HC_PING_URL é optional — só se quiseres ping ao healthchecks.io.
+
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# Domingo 03:00 UTC. Não colide com overnight (00/06/12/18) nem com
+# tc-descritores-weekly (sábado 04:00).
+0 3 * * 0 root /opt/togga/scripts/universe-discover-weekly.sh >> /var/log/togga-universe-discover.log 2>&1
