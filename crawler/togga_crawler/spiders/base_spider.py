@@ -238,7 +238,6 @@ class BaseDGSISpider(scrapy.Spider):
         if conn is None:
             return
         try:
-            new_start = self._max_start_seen
             inserts_this_run = getattr(self, "_run_inserts_count", 0)
 
             # Story 4.2: full_pass DB-driven.
@@ -250,7 +249,7 @@ class BaseDGSISpider(scrapy.Spider):
                 cur.execute(
                     """
                     SELECT consecutive_zero_inserts, estimated_universe_size,
-                           last_completed_full_pass_at
+                           last_completed_full_pass_at, last_start
                     FROM crawl_cursor WHERE tribunal = %s
                     """,
                     (self.tribunal,),
@@ -259,6 +258,14 @@ class BaseDGSISpider(scrapy.Spider):
             prev_consecutive = row[0] if row and row[0] is not None else 0
             universe_size = row[1] if row else None
             had_full_pass = bool(row[2]) if row and row[2] else False
+            prev_last_start = row[3] if row and row[3] else 1
+
+            # Story 1.1 safety: em delta mode, `_max_start_seen` arranca
+            # em `cursor_start = last_start - LOOKBACK`. Se o run terminou
+            # cedo (timeout, cap), `_max_start_seen` pode ficar abaixo do
+            # high water mark anterior. NUNCA regredir o cursor — usar
+            # max do que vimos contra o que já estava persistido.
+            new_start = max(self._max_start_seen, prev_last_start)
 
             new_consecutive, should_mark_full_pass = compute_full_pass_decision(
                 new_start=new_start,

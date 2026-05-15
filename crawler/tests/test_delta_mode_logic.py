@@ -102,6 +102,34 @@ class TestFeatureFlag:
         assert mode == "delta"
 
 
+class TestDeltaModeSafety:
+    """Documenta a invariante: cursor_start < last_start em delta mode.
+
+    Garantia complementar fica em base_spider._persist_cursor que
+    usa max(self._max_start_seen, prev_last_start) — nunca regride
+    o high water mark mesmo se delta run termina cedo.
+    """
+
+    def test_delta_cursor_strictly_below_last_start(self):
+        cursor_start, mode = compute_cursor_mode(
+            last_start=89_700,
+            coverage_pct=98.0,
+            had_full_pass=True,
+        )
+        assert mode == "delta"
+        assert cursor_start < 89_700
+        assert cursor_start == 89_700 - DEFAULT_LOOKBACK_BUFFER
+
+    def test_backfill_cursor_equals_last_start(self):
+        cursor_start, mode = compute_cursor_mode(
+            last_start=62_381,
+            coverage_pct=9.5,
+            had_full_pass=False,
+        )
+        assert mode == "backfill"
+        assert cursor_start == 62_381
+
+
 class TestEdgeCases:
     def test_lookback_does_not_go_negative(self):
         """`last_start - LOOKBACK_BUFFER` clamped a 0."""
