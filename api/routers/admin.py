@@ -354,6 +354,10 @@ class CrawlerStatus(BaseModel):
     recent_errors_24h: list[str]
     last_overnight_log_mtime: datetime | None
     last_overnight_log_size_bytes: int | None
+    # Story 4.4: kill-switch para delta-only. Frontend mostra banner
+    # vermelho quando False. Lida directamente da env (a mesma que o
+    # crawler usa em base_spider.py).
+    delta_only_enabled: bool = True
 
 
 @router.get("/logs/services", response_model=list[str])
@@ -570,6 +574,10 @@ async def crawler_status(
         if len(unique_errors) >= 20:
             break
 
+    delta_only_enabled = (
+        os.environ.get("DELTA_ONLY_ENABLED", "1").strip() != "0"
+    )
+
     return CrawlerStatus(
         total_db=total_db,
         total_index_estimate=total_index,
@@ -579,6 +587,7 @@ async def crawler_status(
         recent_errors_24h=unique_errors,
         last_overnight_log_mtime=log_mtime,
         last_overnight_log_size_bytes=log_size,
+        delta_only_enabled=delta_only_enabled,
     )
 
 

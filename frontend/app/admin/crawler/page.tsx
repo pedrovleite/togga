@@ -42,6 +42,7 @@ interface CrawlerStatus {
   recent_errors_24h: string[];
   last_overnight_log_mtime: string | null;
   last_overnight_log_size_bytes: number | null;
+  delta_only_enabled: boolean;
 }
 
 function fmtDate(iso: string | null): string {
@@ -136,6 +137,20 @@ export default function CrawlerStatusPage() {
         <p className="mt-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-950/50">
           {error}
         </p>
+      )}
+
+      {data && !data.delta_only_enabled && (
+        <div
+          role="alert"
+          className="mt-4 rounded-md border-2 border-red-500 bg-red-50 p-3 text-sm text-red-800 dark:border-red-500 dark:bg-red-950/40 dark:text-red-200"
+        >
+          <strong>⚠️ Delta-only mode disabled</strong> — todos os spiders em
+          backfill clássico (re-scan completo). Reverter com{" "}
+          <code className="rounded bg-red-100 px-1 py-0.5 font-mono text-xs dark:bg-red-900/60">
+            sudo /opt/togga/scripts/enable-delta-only.sh
+          </code>
+          .
+        </div>
       )}
 
       {data && (
