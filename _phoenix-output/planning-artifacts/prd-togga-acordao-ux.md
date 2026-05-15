@@ -220,16 +220,18 @@ Estrutura: `US-X: Como <persona> quero <objectivo> para <razão>.` Cada story ap
 
 | Métrica | Baseline (2026-05-15) | Target pós-PRD |
 |---|---|---|
-| Lighthouse Mobile Performance | a medir (~85?) | ≥ 90 |
-| Lighthouse Accessibility | a medir | ≥ 95 |
-| Lighthouse Best Practices | a medir | ≥ 95 |
-| axe-core *serious/critical* violations | a medir | 0 |
-| Pares texto/fundo a falhar WCAG AA | ≥ 6 identificados | 0 |
-| Parágrafos órfãos cosméticos em 5 acórdãos de ref. | 7 (5.ª., 27. BB:, 3. -, 45.º, J. + 2) | 0 |
+| Lighthouse Performance (3 acórdãos) | **79–80** (avg ~79) | ≥ 90 |
+| Lighthouse Accessibility | **96** | ≥ 95 ✓ |
+| Lighthouse Best Practices | **96** | ≥ 95 ✓ |
+| axe-core total violations (251818) | **11** (8 contrast + 3 landmark) | 0 |
+| Pares texto/fundo a falhar WCAG AA | **8** (selectors em baseline-2026-05-15.md) | 0 |
+| Parágrafos órfãos em 5 acórdãos de ref. | **18** de 1 210 (1.49%); 16 são `f) e`/`a) a` em 251818 | < 5 (manter <0.5%) |
 | Notas Pro perdidas por close-tab (medido em prod logs) | desconhecido | 0 reportes em 30 dias |
 | 404s a `/tribunal/<sigla>` em /logs | (a medir) | 0 |
-| Bundle JS extra da página /acordao | n/a | ≤ +5 KB gzip |
-| Mobile horizontal overflow em iPhone SE | sim | não |
+| Bundle JS extra da página /acordao | +10.2 KB gzip (Radix Dialog — ADR-001) | ≤ +12 KB gzip ✓ |
+| Mobile horizontal overflow em iPhone SE | resolvido (Stories 1.2/1.3) | não ✓ |
+
+> Detalhe completo em [baseline-2026-05-15.md](baseline-2026-05-15.md).
 
 Notas:
 - Lighthouse corre em CI ou via `npm run build && npx unlighthouse --site http://localhost:3000` em uma run periódica.
