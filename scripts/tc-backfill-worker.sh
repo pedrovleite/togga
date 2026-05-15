@@ -160,10 +160,11 @@ if [ "$EXIT_CODE" -eq 0 ]; then
     DESC_ELAPSED=$(( $(date +%s) - DESC_START ))
 
     # Sentinel `COVERAGE_JSON: {...}` é emitido pelo script no final.
-    # Grep + cut em vez de tail para isolar mesmo que haja linhas de log
-    # após o print (improvável, mas defensivo).
-    DESC_JSON=$(echo "$DESC_OUTPUT" | grep -oE 'COVERAGE_JSON: \{[^}]*\}' | tail -n 1 | sed 's/^COVERAGE_JSON: //')
+    # Filtramos pela linha que arranca com o prefixo — robusto a logs
+    # de stderr interleaved e independente de nesting do JSON.
+    DESC_JSON=$(echo "$DESC_OUTPUT" | grep '^COVERAGE_JSON: ' | tail -n 1 | sed 's/^COVERAGE_JSON: //')
     COVERAGE_PCT=$(echo "$DESC_JSON" | python3 -c "import json,sys; d=json.loads(sys.stdin.read() or '{}'); print(d.get('coverage_pct', 0))" 2>/dev/null || echo "0")
+    DESC_TOTAL=$(echo "$DESC_JSON" | python3 -c "import json,sys; d=json.loads(sys.stdin.read() or '{}'); print(d.get('total', 0))" 2>/dev/null || echo "0")
 
     if [ "$DESC_EXIT" -ne 0 ]; then
         # Pass 2 falhou — não é fatal. Backfill ficou OK, só a chain
@@ -178,18 +179,22 @@ if [ "$EXIT_CODE" -eq 0 ]; then
                     )),
                     updated_at=NOW()
                 WHERE job_id='$JOB_ID';"
+    elif [ "$DESC_TOTAL" = "0" ]; then
+        # Janela do job não produziu acórdãos novos (ex.: year range
+        # não tinha nada novo). Não há nada para reconciliar — não é
+        # warning, é "ok, sem trabalho". Não tocamos no status.
+        log "job $JOB_ID: descritores pass — 0 acórdãos no scope, nada a reconciliar"
     else
-        # Compara coverage_pct com threshold (90%). bc para float compare.
         BELOW_THRESHOLD=$(python3 -c "print(1 if float('$COVERAGE_PCT') < 90.0 else 0)" 2>/dev/null || echo "0")
         if [ "$BELOW_THRESHOLD" = "1" ]; then
-            log "job $JOB_ID: descritores coverage=${COVERAGE_PCT}% < 90% — marking completed_with_warnings"
+            log "job $JOB_ID: descritores coverage=${COVERAGE_PCT}% (n=$DESC_TOTAL) < 90% — marking completed_with_warnings"
             psql_q "UPDATE tc_backfill_jobs
                     SET status='completed_with_warnings',
                         descritores_coverage_pct=$COVERAGE_PCT,
                         updated_at=NOW()
                     WHERE job_id='$JOB_ID';"
         else
-            log "job $JOB_ID: descritores coverage=${COVERAGE_PCT}% elapsed=${DESC_ELAPSED}s — COMPLETED"
+            log "job $JOB_ID: descritores coverage=${COVERAGE_PCT}% (n=$DESC_TOTAL) elapsed=${DESC_ELAPSED}s — COMPLETED"
             psql_q "UPDATE tc_backfill_jobs
                     SET descritores_coverage_pct=$COVERAGE_PCT,
                         updated_at=NOW()
