@@ -1,7 +1,7 @@
 #!/bin/bash
 # Story 4.4: kill-switch para delta-only mode.
 #
-# Define `DELTA_ONLY_ENABLED=0` no `.env` de prod e reinicia api+frontend.
+# Define `DELTA_ONLY_ENABLED=0` no `.env` de prod e reinicia o api.
 # Crawler é one-shot (corre via cron), portanto não precisa de restart —
 # a próxima invocação lê a env nova directamente do `.env`.
 #
