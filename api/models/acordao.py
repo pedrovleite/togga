@@ -10,8 +10,8 @@ class AcordaoSummary(BaseModel):
     processo: str
     tribunal: str
     data_sessao: date_type | None = None
-    sumario: str
-    relator: str
+    sumario: str | None = None
+    relator: str | None = None
     area_tematica: str | None = None
     decisao_resumo: str | None = None
     descritores: list[str] = []
