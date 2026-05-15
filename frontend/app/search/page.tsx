@@ -20,7 +20,7 @@ export default async function SearchPage({
       : Array.isArray(params.tribunal)
         ? params.tribunal
         : undefined;
-  const sort = typeof params.sort === "string" ? params.sort : "relevance";
+  const sort = typeof params.sort === "string" ? params.sort : "date";
   const match = typeof params.match === "string" ? params.match : "any";
 
   if (!query) {
