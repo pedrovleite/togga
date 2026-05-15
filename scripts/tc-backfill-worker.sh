@@ -69,7 +69,12 @@ psql_q() {
 }
 
 # 1. Apanha o próximo job queued (atómico via UPDATE...RETURNING).
-JOB=$(psql_q "
+#
+# `psql -t -A -F'|'` devolve a row (se houver) + sempre a command tag
+# "UPDATE N" como linha extra. Filtramos por linhas que contenham `|`
+# para isolar a row real — a command tag não tem `|`. Robusto a 0 ou 1
+# row de retorno.
+JOB_RAW=$(psql_q "
     UPDATE tc_backfill_jobs
     SET status = 'running',
         started_at = NOW(),
@@ -84,9 +89,10 @@ JOB=$(psql_q "
     )
     RETURNING job_id, year_min, year_max, last_processed_year;
 ")
+JOB=$(echo "$JOB_RAW" | grep '|' | head -1)
 
 if [ -z "$JOB" ]; then
-    # Nada para fazer. Silent exit.
+    # Nenhuma row devolvida — nada para fazer. Silent exit.
     exit 0
 fi
 
@@ -94,6 +100,15 @@ JOB_ID=$(echo "$JOB" | cut -d'|' -f1 | tr -d '[:space:]')
 YEAR_MIN=$(echo "$JOB" | cut -d'|' -f2 | tr -d '[:space:]')
 YEAR_MAX=$(echo "$JOB" | cut -d'|' -f3 | tr -d '[:space:]')
 RESUME_FROM=$(echo "$JOB" | cut -d'|' -f4 | tr -d '[:space:]')
+
+# Defensa em profundidade: se o parse não produzir um UUID válido,
+# abortar antes de lançar o spider. Story 2.1 já cria com gen_random_uuid().
+if ! echo "$JOB_ID" | grep -qE '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'; then
+    log "ERRO: JOB_ID parsed '$JOB_ID' não é UUID — abort. Raw:"
+    log "$JOB_RAW"
+    JOB_ID=""  # impede o trap de tentar update com UUID inválido
+    exit 1
+fi
 
 # Resume: se há last_processed_year, retomar a partir de last+1.
 if [ -n "$RESUME_FROM" ] && [ "$RESUME_FROM" != "" ]; then
