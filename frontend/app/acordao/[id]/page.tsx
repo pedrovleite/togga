@@ -178,7 +178,7 @@ export default async function AcordaoPage({
 
       {/* Texto Integral */}
       {acordao.tem_texto_integral && textoHtml ? (
-        <section className="mt-10" aria-labelledby="heading-texto-integral">
+        <section className="mt-10 lg:-mx-20" aria-labelledby="heading-texto-integral">
           <h2 id="heading-texto-integral" className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-neutral-500">
             <span aria-hidden="true" className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
             Texto Integral
