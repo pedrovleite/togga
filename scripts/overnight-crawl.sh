@@ -34,7 +34,11 @@ cd /opt/togga
 # Story 12.3: ordem dinâmica para rotação justa. Tribunais ainda em
 # backfill (full_pass NULL) primeiro, depois por staleness ascendente.
 # Override com SPIDERS_OVERRIDE="stj sta tc ..." em emergência.
-SPIDERS_FALLBACK=(stj sta tc tcon trl trp trc trg tre tcas tcan)
+#
+# PRD backfill US-4.3: tc_official integrado como spider extra
+# (partilha tribunal=TC com o tc DGSI mas mecanismo próprio — não
+# usa crawl_cursor; por defeito corre só o ano corrente).
+SPIDERS_FALLBACK=(stj sta tc tcon trl trp trc trg tre tcas tcan tc_official)
 if [ -n "${SPIDERS_OVERRIDE:-}" ]; then
     read -ra SPIDERS <<< "$SPIDERS_OVERRIDE"
 else
@@ -47,7 +51,8 @@ else
     " 2>/dev/null | tr -d '\r' | tr '\n' ' ')
     if [ -n "$SPIDERS_ORDERED" ]; then
         read -ra SPIDERS <<< "$SPIDERS_ORDERED"
-        # Tribunais sem linha em crawl_cursor (caso raro) — anexar no fim.
+        # Tribunais sem linha em crawl_cursor (caso raro) e spiders
+        # fora do crawl_cursor (tc_official): anexar no fim.
         for s in "${SPIDERS_FALLBACK[@]}"; do
             found=0
             for x in "${SPIDERS[@]}"; do [ "$x" = "$s" ] && found=1 && break; done
@@ -56,6 +61,22 @@ else
     else
         SPIDERS=("${SPIDERS_FALLBACK[@]}")
     fi
+fi
+
+# PRD backfill US-4.2: modo "focus" para concentrar slots num subset
+# de spiders quando os grandes (STA/STJ/TRP/TRL) precisam de fechar
+# backlog. Ex.: FOCUS_TRIBUNAIS="sta stj trp trl"
+# Compõe com OVERRIDE: se ambos definidos, OVERRIDE vence (é mais
+# explícito). Senão FOCUS filtra a ordem dinâmica.
+if [ -z "${SPIDERS_OVERRIDE:-}" ] && [ -n "${FOCUS_TRIBUNAIS:-}" ]; then
+    read -ra _FOCUS <<< "$FOCUS_TRIBUNAIS"
+    _FILTERED=()
+    for s in "${SPIDERS[@]}"; do
+        for f in "${_FOCUS[@]}"; do
+            [ "$s" = "$f" ] && _FILTERED+=("$s") && break
+        done
+    done
+    SPIDERS=("${_FILTERED[@]}")
 fi
 
 # PRD backfill US-3.2: 4 spiders paralelos (vs 3). Combinado com
@@ -88,8 +109,16 @@ watchdog() {
         sleep 60
         for container in $(docker ps --filter "name=togga-overnight-" --format '{{.Names}}' 2>/dev/null); do
             local spider
-            spider=$(echo "$container" | sed -E 's/.*togga-overnight-([a-z]+)-[0-9]+.*/\1/')
+            # Permite _ no nome para spiders como tc_official.
+            spider=$(echo "$container" | sed -E 's/.*togga-overnight-([a-z_]+)-[0-9]+.*/\1/')
             [ -z "$spider" ] && continue
+
+            # Skip do watchdog para spiders fora do crawl_cursor
+            # (tc_official tem mecanismo próprio com windows curtas e
+            # natural exit; não há cursor para medir staleness).
+            case "$spider" in
+                tc_official) continue ;;
+            esac
 
             # Excluir spiders em drain phase: já marcaram full_pass
             # nesta run e estão a terminar detalhes in-flight. Durante
