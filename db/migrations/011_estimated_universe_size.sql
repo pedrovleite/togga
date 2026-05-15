@@ -9,15 +9,23 @@ ALTER TABLE public.crawl_cursor
     ADD COLUMN IF NOT EXISTS universe_updated_at TIMESTAMP;
 
 -- Seed inicial baseado em §2 do PRD prd-togga-backfill-acceleration.md.
--- Auto-discover semanal vai refinar; manter monotónico (universo só cresce).
-UPDATE public.crawl_cursor SET estimated_universe_size = 89700, universe_updated_at = NOW() WHERE tribunal = 'STA' AND estimated_universe_size IS NULL;
-UPDATE public.crawl_cursor SET estimated_universe_size = 73000, universe_updated_at = NOW() WHERE tribunal = 'STJ' AND estimated_universe_size IS NULL;
-UPDATE public.crawl_cursor SET estimated_universe_size = 60263, universe_updated_at = NOW() WHERE tribunal = 'TRL' AND estimated_universe_size IS NULL;
-UPDATE public.crawl_cursor SET estimated_universe_size = 63500, universe_updated_at = NOW() WHERE tribunal = 'TRP' AND estimated_universe_size IS NULL;
-UPDATE public.crawl_cursor SET estimated_universe_size = 30281, universe_updated_at = NOW() WHERE tribunal = 'TCAS' AND estimated_universe_size IS NULL;
-UPDATE public.crawl_cursor SET estimated_universe_size = 17885, universe_updated_at = NOW() WHERE tribunal = 'TRE' AND estimated_universe_size IS NULL;
-UPDATE public.crawl_cursor SET estimated_universe_size = 20412, universe_updated_at = NOW() WHERE tribunal = 'TCAN' AND estimated_universe_size IS NULL;
-UPDATE public.crawl_cursor SET estimated_universe_size = 16446, universe_updated_at = NOW() WHERE tribunal = 'TRC' AND estimated_universe_size IS NULL;
-UPDATE public.crawl_cursor SET estimated_universe_size = 15439, universe_updated_at = NOW() WHERE tribunal = 'TRG' AND estimated_universe_size IS NULL;
-UPDATE public.crawl_cursor SET estimated_universe_size = 6107, universe_updated_at = NOW() WHERE tribunal = 'TC' AND estimated_universe_size IS NULL;
-UPDATE public.crawl_cursor SET estimated_universe_size = 1235, universe_updated_at = NOW() WHERE tribunal = 'TCON' AND estimated_universe_size IS NULL;
+-- UPSERT para garantir que tribunais novos adicionados no futuro
+-- também ficam com seed. WHERE no DO UPDATE evita sobrescrever valores
+-- já calibrados pelo discover_universe.py.
+INSERT INTO public.crawl_cursor (tribunal, last_start, estimated_universe_size, universe_updated_at)
+VALUES
+    ('STA',  1, 89700, NOW()),
+    ('STJ',  1, 73000, NOW()),
+    ('TRL',  1, 60263, NOW()),
+    ('TRP',  1, 63500, NOW()),
+    ('TCAS', 1, 30281, NOW()),
+    ('TRE',  1, 17885, NOW()),
+    ('TCAN', 1, 20412, NOW()),
+    ('TRC',  1, 16446, NOW()),
+    ('TRG',  1, 15439, NOW()),
+    ('TC',   1,  6107, NOW()),
+    ('TCON', 1,  1235, NOW())
+ON CONFLICT (tribunal) DO UPDATE
+SET estimated_universe_size = EXCLUDED.estimated_universe_size,
+    universe_updated_at = EXCLUDED.universe_updated_at
+WHERE crawl_cursor.estimated_universe_size IS NULL;

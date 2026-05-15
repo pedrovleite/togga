@@ -99,14 +99,22 @@ def probe_index_count(base_url: str, view_id: str, start: int) -> int:
         resp = requests.get(url, timeout=REQUEST_TIMEOUT_S, headers={
             "User-Agent": "togga-crawler/1.0 (+https://togga.pt) discover_universe",
         })
-        if resp.status_code != 200:
-            logger.warning("probe %s start=%d → HTTP %d", base_url, start, resp.status_code)
-            return 0
+    except requests.RequestException as e:
+        logger.warning("probe %s start=%d network failure: %s", base_url, start, e)
+        return 0
+
+    if resp.status_code != 200:
+        logger.warning("probe %s start=%d → HTTP %d", base_url, start, resp.status_code)
+        return 0
+
+    try:
         soup = BeautifulSoup(resp.text, "lxml")
         # Match the same selector que index_parser usa.
         return sum(1 for a in soup.find_all("a", href=True) if "OpenDocument" in a["href"])
-    except (requests.RequestException, Exception) as e:
-        logger.warning("probe %s start=%d failed: %s", base_url, start, e)
+    except Exception as e:
+        # Parse failure — log + treat as 0 hits (caller mantém valor anterior).
+        # Apanhar Exception (não BaseException) deixa KeyboardInterrupt/SystemExit passar.
+        logger.warning("probe %s start=%d parse failed: %s", base_url, start, e)
         return 0
 
 

@@ -67,6 +67,19 @@ class TestProbeIndexCount:
             )
             assert result == 0
 
+    def test_parse_failure_returns_zero(self):
+        """Resposta 200 mas HTML não-parseable → returns 0 (não rebenta)."""
+        with patch.object(discover_universe.requests, "get") as mock_get:
+            mock_get.return_value.status_code = 200
+            # Forçar BeautifulSoup falhar no parse via mock que rebenta find_all.
+            mock_get.return_value.text = "<html>"  # tag não fechada — parser real recupera
+            # Para garantir o exception path, patch BeautifulSoup.
+            with patch.object(discover_universe, "BeautifulSoup", side_effect=ValueError("bad parse")):
+                result = discover_universe.probe_index_count(
+                    "https://www.dgsi.pt/jsta.nsf", "view123", 100
+                )
+                assert result == 0
+
 
 class TestDiscoverFor:
     @pytest.fixture
