@@ -257,7 +257,17 @@ async def reset_password(
 
 @router.get("/me", response_model=UserResponse)
 async def me(user: dict = Depends(require_auth)) -> UserResponse:
-    """Return the current authenticated user."""
+    """Return the current authenticated user.
+
+    Frontend contract (consumed by `useAuthMe()` hook):
+        - 401 → anonymous (no session or expired)
+        - 200 with `plano: "free"` + `is_admin: false` → Free user
+        - 200 with `plano: "pro"`  + `plano_ativo_ate` future → Pro user
+        - 200 with `is_admin: true` (regardless of `plano`) → Admin
+
+    Admin is a flag, not a value of `plano`, because internal admin
+    permission is orthogonal to the billing tier.
+    """
     return UserResponse(
         id=user["id"],
         email=user["email"],

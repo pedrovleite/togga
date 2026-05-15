@@ -88,17 +88,19 @@ Epic 0 (Baseline + /auth/me plano + fixtures)
 
 ---
 
-### Story 0.3: Expor `plano` em `/api/auth/me`
+### Story 0.3: Garantir contrato `/api/auth/me` (plano + is_admin)
 
-**As a** dev, **I want** o endpoint `/api/auth/me` a devolver `{ ..., plano: "free" | "pro" | "admin" }`, **so that** os componentes Pro podem decidir CTAs.
+**As a** dev, **I want** o endpoint `/api/auth/me` documentado com contrato firme `{ plano, is_admin, plano_ativo_ate }`, **so that** os componentes Pro podem decidir CTAs sem ambiguidade.
+
+**Decisão durante execução:** o contrato original ("`plano: "free"|"pro"|"admin"`") foi descartado por implicar refactor cascata no admin router, dependencies (`require_pro`) e payments (`SELECT WHERE plano='pro'`). Admin fica como flag separada — ortogonal ao billing tier.
 
 **Acceptance Criteria:**
-- [ ] Given uma sessão autenticada free, when `GET /api/auth/me`, then o body contém `plano: "free"`.
-- [ ] Given uma sessão autenticada Pro (com subscrição ativa), then `plano: "pro"`.
-- [ ] Given uma sessão de utilizador com `is_admin == true`, then `plano: "admin"`.
-- [ ] Given uma sessão sem cookies válidos, then `401` (comportamento atual).
-- [ ] Given um teste unitário em `api/tests/test_auth.py`, then cobre os 3 estados acima.
-- [ ] Given a documentação interna, then o response shape é documentado num comentário do router `auth.py`.
+- [x] Given uma sessão autenticada free, when `GET /auth/me`, then `plano == "free"` e `is_admin == false`.
+- [x] Given uma sessão autenticada Pro com subscrição ativa, then `plano == "pro"` e `plano_ativo_ate` futuro.
+- [x] Given uma sessão de utilizador com `is_admin == true`, then `is_admin == true` (o `plano` pode ser "free" ou "pro" — admin é ortogonal).
+- [x] Given uma sessão sem cookies válidos, then `401` com `{detail: "Autenticação necessária"}`.
+- [x] Given testes em `api/tests/test_auth.py`, then cobrem os 4 estados (free/pro/admin/anon) via `dependency_overrides` em `get_current_user`.
+- [x] Given a docstring de `me()` em `routers/auth.py`, then documenta o contrato para o frontend.
 
 **Complexity:** S
 **Dependencies:** Nenhuma
