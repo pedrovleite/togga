@@ -136,7 +136,7 @@ export default async function AcordaoPage({
           <div className="space-y-3">
             {metaLeft.map((m) => (
               <div key={m.label}>
-                <span className="text-[11px] font-medium uppercase tracking-wider text-neutral-400">
+                <span className="text-[11px] font-medium uppercase tracking-wider text-neutral-500 dark:text-neutral-300">
                   {m.label}
                 </span>
                 <p className="mt-0.5 text-neutral-800 dark:text-neutral-200">
@@ -148,7 +148,7 @@ export default async function AcordaoPage({
           <div className="space-y-3">
             {metaRight.map((m) => (
               <div key={m.label}>
-                <span className="text-[11px] font-medium uppercase tracking-wider text-neutral-400">
+                <span className="text-[11px] font-medium uppercase tracking-wider text-neutral-500 dark:text-neutral-300">
                   {m.label}
                 </span>
                 <p className="mt-0.5 text-neutral-800 dark:text-neutral-200">
@@ -202,7 +202,7 @@ export default async function AcordaoPage({
         </section>
       ) : acordao.texto_integral_unavailable ? (
         <section className="mt-10 rounded-xl border border-neutral-200 bg-neutral-50 p-5 dark:border-neutral-800 dark:bg-neutral-900/50">
-          <p className="text-sm text-neutral-600 dark:text-neutral-400">
+          <p className="text-sm text-neutral-600 dark:text-neutral-300">
             A DGSI não publica texto integral para este acórdão — apenas
             sumário e/ou decisão. É frequente em acórdãos do Tribunal
             Constitucional e em decisões antigas do STA.{" "}
@@ -244,7 +244,7 @@ export default async function AcordaoPage({
             Legislação Nacional
             <span aria-hidden="true" className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
           </h2>
-          <p className="mt-4 whitespace-pre-line text-sm text-neutral-600 dark:text-neutral-400">
+          <p className="mt-4 whitespace-pre-line text-sm text-neutral-600 dark:text-neutral-300">
             {acordao.legislacao_nacional}
           </p>
         </section>
@@ -258,7 +258,7 @@ export default async function AcordaoPage({
             Jurisprudência Nacional
             <span aria-hidden="true" className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
           </h2>
-          <p className="mt-4 whitespace-pre-line text-sm text-neutral-600 dark:text-neutral-400">
+          <p className="mt-4 whitespace-pre-line text-sm text-neutral-600 dark:text-neutral-300">
             {acordao.jurisprudencia_nacional}
           </p>
         </section>

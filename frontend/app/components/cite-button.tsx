@@ -94,7 +94,7 @@ export function CiteButton({ acordao }: { acordao: AcordaoDetail }) {
               </span>
               <button
                 onClick={() => copy("np405")}
-                className="text-xs font-medium text-neutral-600 hover:text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 rounded dark:text-neutral-400 dark:hover:text-white dark:focus-visible:ring-white"
+                className="text-xs font-medium text-neutral-600 hover:text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 rounded dark:text-neutral-300 dark:hover:text-white dark:focus-visible:ring-white"
               >
                 {copied === "np405" ? "Copiado!" : "Copiar"}
               </button>
@@ -109,7 +109,7 @@ export function CiteButton({ acordao }: { acordao: AcordaoDetail }) {
               <span className="text-xs font-medium text-neutral-500">APA</span>
               <button
                 onClick={() => copy("apa")}
-                className="text-xs font-medium text-neutral-600 hover:text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 rounded dark:text-neutral-400 dark:hover:text-white dark:focus-visible:ring-white"
+                className="text-xs font-medium text-neutral-600 hover:text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 rounded dark:text-neutral-300 dark:hover:text-white dark:focus-visible:ring-white"
               >
                 {copied === "apa" ? "Copiado!" : "Copiar"}
               </button>
@@ -121,7 +121,7 @@ export function CiteButton({ acordao }: { acordao: AcordaoDetail }) {
         </div>
 
         <OverlayClose asChild>
-          <button className="mt-3 w-full text-center text-xs text-neutral-500 hover:text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 rounded py-1 dark:text-neutral-400 dark:hover:text-white dark:focus-visible:ring-white">
+          <button className="mt-3 w-full text-center text-xs text-neutral-500 hover:text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 rounded py-1 dark:text-neutral-300 dark:hover:text-white dark:focus-visible:ring-white">
             Fechar
           </button>
         </OverlayClose>

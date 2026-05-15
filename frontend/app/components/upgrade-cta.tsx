@@ -27,7 +27,7 @@ export function LoginCta({
 
   if (variant === "embedded") {
     return (
-      <p className="mt-3 text-sm text-neutral-600 dark:text-neutral-400">
+      <p className="mt-3 text-sm text-neutral-600 dark:text-neutral-300">
         <Link
           href={href}
           className="rounded font-medium text-neutral-900 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 dark:text-white dark:focus-visible:ring-white"
@@ -41,7 +41,7 @@ export function LoginCta({
 
   return (
     <section className="mt-6 rounded-xl border border-dashed border-neutral-300 p-4 dark:border-neutral-700">
-      <p className="text-sm text-neutral-600 dark:text-neutral-400">
+      <p className="text-sm text-neutral-600 dark:text-neutral-300">
         <Link
           href={href}
           className="rounded font-medium text-neutral-900 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 dark:text-white dark:focus-visible:ring-white"
@@ -68,7 +68,7 @@ export function UpgradeCta({
   const { noun } = FEATURE_LABEL[feature];
 
   const body = (
-    <p className="text-sm text-neutral-600 dark:text-neutral-400">
+    <p className="text-sm text-neutral-600 dark:text-neutral-300">
       <span className="font-medium text-neutral-900 dark:text-white">{noun}</span>{" "}
       — funcionalidade Pro (€2/mês).{" "}
       <Link
