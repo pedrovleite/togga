@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useAuthMe } from "../lib/use-auth-me";
+import { LoginCta, UpgradeCta } from "./upgrade-cta";
 
 const API_URL = "/api";
 
@@ -12,11 +14,21 @@ const CORES = [
 ];
 
 export function NoteEditor({ acordaoId }: { acordaoId: string }) {
+  const auth = useAuthMe();
+
+  if (auth.isLoading) return null;
+  if (auth.isAnonymous) return <LoginCta acordaoId={acordaoId} feature="note" />;
+  if (auth.isFree) return <UpgradeCta feature="note" />;
+
+  // Pro or Admin → render the actual editor
+  return <NoteEditorInner acordaoId={acordaoId} />;
+}
+
+function NoteEditorInner({ acordaoId }: { acordaoId: string }) {
   const [texto, setTexto] = useState("");
   const [cor, setCor] = useState("amarelo");
   const [saved, setSaved] = useState(true);
   const [loading, setLoading] = useState(true);
-  const [authenticated, setAuthenticated] = useState(false);
   const [saving, setSaving] = useState(false);
 
   // Load existing note
@@ -24,14 +36,7 @@ export function NoteEditor({ acordaoId }: { acordaoId: string }) {
     fetch(`${API_URL}/pro/notes/acordao/${acordaoId}`, {
       credentials: "include",
     })
-      .then((res) => {
-        if (res.status === 401) {
-          setAuthenticated(false);
-          return null;
-        }
-        setAuthenticated(true);
-        return res.ok ? res.json() : null;
-      })
+      .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data) {
           setTexto(data.texto || "");
@@ -70,7 +75,6 @@ export function NoteEditor({ acordaoId }: { acordaoId: string }) {
   }, [acordaoId, texto, cor]);
 
   if (loading) return null;
-  if (!authenticated) return null;
 
   const corStyle = CORES.find((c) => c.value === cor) || CORES[0];
 
@@ -99,7 +103,7 @@ export function NoteEditor({ acordaoId }: { acordaoId: string }) {
         rows={3}
         className="mt-2 w-full resize-y rounded-lg border-0 bg-transparent p-0 text-sm leading-relaxed text-neutral-800 outline-none placeholder:text-neutral-500 focus-visible:ring-2 focus-visible:ring-neutral-900 dark:text-neutral-200 dark:placeholder:text-neutral-500 dark:focus-visible:ring-white"
       />
-      <div className="flex items-center justify-end gap-2 text-xs text-neutral-400">
+      <div className="flex items-center justify-end gap-2 text-xs text-neutral-500">
         {saving && <span>A guardar...</span>}
         {saved && texto.trim() && !saving && <span>Guardado</span>}
         {!saved && !saving && (
