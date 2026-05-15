@@ -11,6 +11,10 @@
 --   completed_with_warnings  — terminou, mas <90% descritores cobertos (2.3)
 --   failed      — subprocess crashou; preserva last_processed_year para resume
 
+-- gen_random_uuid() vem de pgcrypto (built-in em PG16 mas extension
+-- precisa de estar carregada). Idempotente.
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
 CREATE TABLE IF NOT EXISTS public.tc_backfill_jobs (
     job_id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     idempotency_token       UUID NOT NULL UNIQUE,
@@ -35,7 +39,10 @@ CREATE TABLE IF NOT EXISTS public.tc_backfill_jobs (
 
 -- Lock global: garante que apenas 1 job está em estado `running` ou
 -- `queued` em simultâneo (Story 2.1 AC "lock global"). Partial unique
--- index é o mecanismo Postgres idiomático.
+-- index sobre a expressão constante `TRUE` é o mecanismo Postgres
+-- idiomático: o WHERE filtra para "rows activas"; a expressão constante
+-- garante que apenas uma row passa o filtro. Tentativa de INSERT de
+-- 2ª row activa rebenta UniqueViolationError, apanhado no router.
 CREATE UNIQUE INDEX IF NOT EXISTS uq_tc_backfill_one_active
     ON public.tc_backfill_jobs ((TRUE))
     WHERE status IN ('queued', 'running');

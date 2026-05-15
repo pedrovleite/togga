@@ -12,6 +12,7 @@ Os endpoints **registam** o job em DB (estado=queued). A execução real
 Esta separação evita ter docker socket dentro do api container.
 """
 
+import json
 import uuid
 from datetime import datetime
 from typing import Optional
@@ -235,6 +236,25 @@ async def resume_tc_backfill(
 # ---------------- Helpers ----------------
 
 
+def _parse_errors(value) -> list:
+    """asyncpg devolve JSONB como str (sem codec custom registado).
+
+    Aceita str (JSON serializado), list (já parseado por algum codec
+    futuro), ou None. Falha defensiva: devolve [] em vez de levantar.
+    """
+    if value is None:
+        return []
+    if isinstance(value, list):
+        return value
+    if isinstance(value, str):
+        try:
+            parsed = json.loads(value)
+            return parsed if isinstance(parsed, list) else []
+        except (ValueError, TypeError):
+            return []
+    return []
+
+
 def _row_to_job(row: asyncpg.Record) -> BackfillJob:
     return BackfillJob(
         job_id=str(row["job_id"]),
@@ -251,7 +271,7 @@ def _row_to_job(row: asyncpg.Record) -> BackfillJob:
             if row["descritores_coverage_pct"] is not None
             else None
         ),
-        errors=row["errors"] if isinstance(row["errors"], list) else [],
+        errors=_parse_errors(row["errors"]),
     )
 
 

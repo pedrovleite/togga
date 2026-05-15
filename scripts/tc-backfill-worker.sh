@@ -26,6 +26,32 @@ LOG_FILE="$LOG_DIR/tc-backfill-worker-$(date +%Y-%m-%d).log"
 
 log() { echo "$(date +'%Y-%m-%d %H:%M:%S') $@" | tee -a "$LOG_FILE"; }
 
+# JOB_ID é populado depois que reclamamos um job. Trap garante que
+# nunca deixamos um job órfão em `running` se o script morrer entre
+# o claim e o update final (ex.: kernel kill, set -e em update intermédio).
+JOB_ID=""
+cleanup() {
+    local rc=$?
+    if [ -n "$JOB_ID" ]; then
+        # Tentar marcar como failed só se ainda estiver em running.
+        # `|| true` para não trap recursive.
+        docker compose -f docker-compose.prod.yml exec -T db \
+            psql -U postgres -d togga -c "
+                UPDATE tc_backfill_jobs
+                SET status='failed', finished_at=NOW(),
+                    errors=errors || jsonb_build_array(jsonb_build_object(
+                        'at', NOW()::text,
+                        'reason', 'worker_exit_orphan',
+                        'rc', $rc
+                    )),
+                    updated_at=NOW()
+                WHERE job_id='$JOB_ID' AND status='running';
+            " 2>>"$LOG_FILE" || true
+        log "cleanup: job $JOB_ID marked failed (rc=$rc)"
+    fi
+}
+trap cleanup EXIT
+
 LOCK="/var/lock/togga-tc-backfill-worker.lock"
 exec 9>"$LOCK"
 if ! flock -n 9; then
@@ -63,10 +89,10 @@ if [ -z "$JOB" ]; then
     exit 0
 fi
 
-JOB_ID=$(echo "$JOB" | cut -d'|' -f1)
-YEAR_MIN=$(echo "$JOB" | cut -d'|' -f2)
-YEAR_MAX=$(echo "$JOB" | cut -d'|' -f3)
-RESUME_FROM=$(echo "$JOB" | cut -d'|' -f4)
+JOB_ID=$(echo "$JOB" | cut -d'|' -f1 | tr -d '[:space:]')
+YEAR_MIN=$(echo "$JOB" | cut -d'|' -f2 | tr -d '[:space:]')
+YEAR_MAX=$(echo "$JOB" | cut -d'|' -f3 | tr -d '[:space:]')
+RESUME_FROM=$(echo "$JOB" | cut -d'|' -f4 | tr -d '[:space:]')
 
 # Resume: se há last_processed_year, retomar a partir de last+1.
 if [ -n "$RESUME_FROM" ] && [ "$RESUME_FROM" != "" ]; then
@@ -76,6 +102,7 @@ if [ -n "$RESUME_FROM" ] && [ "$RESUME_FROM" != "" ]; then
         psql_q "UPDATE tc_backfill_jobs
                 SET status='completed', finished_at=NOW(), updated_at=NOW()
                 WHERE job_id='$JOB_ID';"
+        JOB_ID=""  # trap não precisa limpar
         exit 0
     fi
     log "job $JOB_ID: resuming from year $EFFECTIVE_MIN (last_processed=$RESUME_FROM)"
@@ -105,7 +132,8 @@ INSERTS_NEW=$(echo "$SPIDER_OUTPUT" | grep -oE "togga/inserts_new: [0-9]+" | tai
 ITEMS_SCRAPED="${ITEMS_SCRAPED:-0}"
 INSERTS_NEW="${INSERTS_NEW:-0}"
 
-# 3. Update final state.
+# 3. Update final state. `JOB_ID` é limpo após cada branch para o trap
+#    de cleanup não fazer UPDATE redundante no exit normal.
 if [ "$EXIT_CODE" -eq 0 ]; then
     psql_q "UPDATE tc_backfill_jobs
             SET status='completed',
@@ -116,6 +144,7 @@ if [ "$EXIT_CODE" -eq 0 ]; then
                 updated_at=NOW()
             WHERE job_id='$JOB_ID';"
     log "job $JOB_ID: COMPLETED items=$ITEMS_SCRAPED inserts_new=$INSERTS_NEW"
+    JOB_ID=""
 else
     # Failed — preserva last_processed_year (worker estima como último ano
     # processado com sucesso; aproximação: EFFECTIVE_MIN-1 se nada saiu,
@@ -136,6 +165,7 @@ else
                 updated_at=NOW()
             WHERE job_id='$JOB_ID';"
     log "job $JOB_ID: FAILED exit=$EXIT_CODE last_year=$ESTIMATED_LAST"
+    JOB_ID=""
 fi
 
 # Rotação 90 dias.
