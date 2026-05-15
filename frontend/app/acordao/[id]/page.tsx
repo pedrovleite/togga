@@ -6,12 +6,14 @@ import { formatJuridicalText, formatSumario } from "../../lib/format-text";
 import { DescritorBadge } from "../../components/descritor-badge";
 import { DownloadButton } from "../../components/download-button";
 import { CiteButton } from "../../components/cite-button";
+import { ExternalLinkButton, ExternalLinkIcon } from "../../components/external-link-button";
 
 export const dynamic = "force-dynamic";
 import { NoteEditor } from "../../components/note-editor";
 import { SaveToCollection } from "../../components/save-to-collection";
 import { CitacoesCruzadas } from "../../components/citacoes-cruzadas";
 import { BackToSearchLink } from "../../components/back-to-search-link";
+import { tribunalHref } from "../../lib/tribunal-slug";
 
 export async function generateMetadata({
   params,
@@ -76,7 +78,7 @@ export default async function AcordaoPage({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <Link
-              href={`/tribunal/${acordao.tribunal.toLowerCase()}`}
+              href={tribunalHref(acordao.tribunal)}
               className="shrink-0 rounded bg-neutral-900 px-2 py-0.5 text-xs font-semibold text-white transition hover:bg-neutral-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200 dark:focus-visible:ring-white"
             >
               {acordao.tribunal}
@@ -103,29 +105,12 @@ export default async function AcordaoPage({
           <CiteButton acordao={acordao} />
           <DownloadButton acordao={acordao} />
           {acordao.url_original && (
-            <a
+            <ExternalLinkButton
               href={acordao.url_original}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Ver acórdão original na DGSI (abre em nova janela)"
-              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-neutral-300 bg-white text-sm font-medium text-neutral-700 shadow-sm transition hover:bg-neutral-50 hover:border-neutral-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 dark:border-neutral-600 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700 dark:focus-visible:ring-white h-11 w-11 sm:h-auto sm:w-auto sm:px-4 sm:py-2"
-            >
-              <svg
-                className="h-4 w-4"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"
-                />
-              </svg>
-              <span className="hidden sm:inline">Ver original na DGSI</span>
-            </a>
+              label="Ver original na DGSI"
+              ariaLabel="Ver acórdão original na DGSI (abre em nova janela)"
+              icon={<ExternalLinkIcon />}
+            />
           )}
         </div>
       </div>
