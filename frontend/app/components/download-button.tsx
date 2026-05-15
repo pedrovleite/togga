@@ -1,17 +1,14 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import type { AcordaoDetail } from "../lib/api";
+import { Overlay, OverlayClose, OverlayContent, OverlayTrigger } from "./overlay";
 
 type Format = "pdf" | "pdf-justify" | "docx";
 
 export function DownloadButton({ acordao }: { acordao: AcordaoDetail }) {
-  const [open, setOpen] = useState(false);
-
   const generate = useCallback(
     async (format: Format) => {
-      setOpen(false);
-
       if (format === "docx") {
         await generateDocx(acordao);
       } else {
@@ -22,52 +19,62 @@ export function DownloadButton({ acordao }: { acordao: AcordaoDetail }) {
   );
 
   return (
-    <div className="relative">
-      <button
-        onClick={() => setOpen(!open)}
-        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-700 shadow-sm transition hover:bg-neutral-50 hover:border-neutral-400 dark:border-neutral-600 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
-      >
-        <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-        </svg>
-        Descarregar
-      </button>
+    <Overlay>
+      <OverlayTrigger asChild>
+        <button
+          aria-label="Descarregar este acórdão"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-700 shadow-sm transition hover:bg-neutral-50 hover:border-neutral-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 dark:border-neutral-600 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700 dark:focus-visible:ring-white"
+        >
+          <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+          Descarregar
+        </button>
+      </OverlayTrigger>
 
-      {open && (
-        <div className="fixed inset-x-4 top-auto z-50 mt-2 rounded-xl border border-neutral-200 bg-white p-2 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:w-56 dark:border-neutral-700 dark:bg-neutral-900">
-          <button
-            onClick={() => generate("pdf")}
-            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition hover:bg-neutral-50 dark:hover:bg-neutral-800"
-          >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-red-100 text-[10px] font-bold text-red-700 dark:bg-red-900 dark:text-red-300">PDF</span>
-            <div>
-              <p className="font-medium text-neutral-800 dark:text-neutral-200">PDF</p>
-              <p className="text-xs text-neutral-400">Alinhado à esquerda</p>
-            </div>
-          </button>
-          <button
-            onClick={() => generate("pdf-justify")}
-            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition hover:bg-neutral-50 dark:hover:bg-neutral-800"
-          >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-red-100 text-[10px] font-bold text-red-700 dark:bg-red-900 dark:text-red-300">PDF</span>
-            <div>
-              <p className="font-medium text-neutral-800 dark:text-neutral-200">PDF justificado</p>
-              <p className="text-xs text-neutral-400">Texto distribuído</p>
-            </div>
-          </button>
-          <button
-            onClick={() => generate("docx")}
-            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition hover:bg-neutral-50 dark:hover:bg-neutral-800"
-          >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-blue-100 text-[10px] font-bold text-blue-700 dark:bg-blue-900 dark:text-blue-300">DOC</span>
-            <div>
-              <p className="font-medium text-neutral-800 dark:text-neutral-200">Word (DOCX)</p>
-              <p className="text-xs text-neutral-400">Editável, justificado</p>
-            </div>
-          </button>
+      <OverlayContent title="Escolher formato">
+        <div className="mt-3 space-y-1">
+          <OverlayClose asChild>
+            <button
+              onClick={() => generate("pdf")}
+              className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 dark:hover:bg-neutral-800 dark:focus-visible:ring-white"
+            >
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-red-100 text-[10px] font-bold text-red-700 dark:bg-red-900 dark:text-red-300" aria-hidden="true">PDF</span>
+              <div>
+                <p className="font-medium text-neutral-800 dark:text-neutral-200">PDF</p>
+                <p className="text-xs text-neutral-500">Alinhado à esquerda</p>
+              </div>
+            </button>
+          </OverlayClose>
+
+          <OverlayClose asChild>
+            <button
+              onClick={() => generate("pdf-justify")}
+              className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 dark:hover:bg-neutral-800 dark:focus-visible:ring-white"
+            >
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-red-100 text-[10px] font-bold text-red-700 dark:bg-red-900 dark:text-red-300" aria-hidden="true">PDF</span>
+              <div>
+                <p className="font-medium text-neutral-800 dark:text-neutral-200">PDF justificado</p>
+                <p className="text-xs text-neutral-500">Texto distribuído</p>
+              </div>
+            </button>
+          </OverlayClose>
+
+          <OverlayClose asChild>
+            <button
+              onClick={() => generate("docx")}
+              className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 dark:hover:bg-neutral-800 dark:focus-visible:ring-white"
+            >
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-blue-100 text-[10px] font-bold text-blue-700 dark:bg-blue-900 dark:text-blue-300" aria-hidden="true">DOC</span>
+              <div>
+                <p className="font-medium text-neutral-800 dark:text-neutral-200">Word (DOCX)</p>
+                <p className="text-xs text-neutral-500">Editável, justificado</p>
+              </div>
+            </button>
+          </OverlayClose>
         </div>
-      )}
-    </div>
+      </OverlayContent>
+    </Overlay>
   );
 }
 
