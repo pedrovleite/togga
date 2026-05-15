@@ -1,0 +1,207 @@
+"""Parser para páginas individuais do Tribunal Constitucional.
+
+Fonte: tribunalconstitucional.pt/tc/acordaos/YYYYNNNN.html
+
+A página tem estrutura completamente diferente do DGSI (que usa tabelas
+label/value). Aqui o conteúdo está em:
+
+- `<title>TC > Jurisprudência > Acordãos > Acórdão NNN/YYYY</title>`
+- `<div class="textoacordao">` contém:
+    - Cabeçalho inline com "Processo n.º X/YYYY", "Plenário" / "Nª Secção",
+      "Relator(a): NOME" — tudo em `<span>` text inline.
+    - Texto integral do acórdão.
+    - Assinatura "Lisboa, DD de MES de YYYY" no fim — única ocorrência
+      desse padrão (testado em 3 acórdãos).
+
+Campos NÃO disponíveis na página individual (verificado):
+- descritores (existem na BD interna mas não expostos por acórdão).
+- sumário separado do texto integral.
+- votação.
+
+Pipeline de descritores corre num pass separado via
+`scripts/tc_backfill_descritores.py` (reverse-index por descritor).
+"""
+
+import hashlib
+import logging
+import re
+from typing import Optional
+
+from bs4 import BeautifulSoup
+
+from parsers.encoding_utils import decode_response
+from parsers.normalizers import normalize_relator
+
+logger = logging.getLogger(__name__)
+
+# Meses em português, lowercase, sem acentos para tolerância a "março"/"marco".
+_MESES = {
+    "janeiro": 1, "fevereiro": 2, "marco": 3, "março": 3, "abril": 4,
+    "maio": 5, "junho": 6, "julho": 7, "agosto": 8, "setembro": 9,
+    "outubro": 10, "novembro": 11, "dezembro": 12,
+}
+
+# "Lisboa, 8 de maio de 2026" — captura única assinatura final do acórdão.
+_RE_LISBOA_DATE = re.compile(
+    r"Lisboa,\s*(\d{1,2})\s+de\s+([A-Za-zçÇãáéíóúâêôÁÉÍÓÚÂÊÔÃ]+)\s+de\s+(\d{4})",
+    re.IGNORECASE,
+)
+
+# "Processo n.º 595/2026" — número e ano do processo.
+_RE_PROCESSO = re.compile(
+    r"Processo\s+n\.[ºo°]\s*(\d+(?:[\-/]\d+)*)\s*[/\-]?\s*(\d{2,4})?",
+    re.IGNORECASE,
+)
+
+# "ACÓRDÃO Nº 409/2026" no body / title.
+# \s tolera o newline que o BS4 introduz entre "ACÓRDÃO" e "Nº" no get_text.
+_RE_ACORDAO_NUM = re.compile(
+    r"AC[ÓO]RD[ÃA]O\s+N[º\.°]?\s*(\d+)\s*/\s*(\d{2,4})",
+    re.IGNORECASE | re.DOTALL,
+)
+
+# "Relator(a): Conselheir(a) X Y" ou "Relatora: X Y" — captura o nome.
+_RE_RELATOR = re.compile(
+    r"Relator(?:a)?\s*:\s*(?:Conselheir[oa]\s+)?([^\n\r<]{3,120})",
+    re.IGNORECASE,
+)
+
+# "Plenário" ou "Nª Secção" perto do header.
+_RE_SECCAO = re.compile(
+    r"\b(Plen[áa]rio|[123][ªa]\s*Sec[çc][ãa]o)\b",
+    re.IGNORECASE,
+)
+
+
+def _compute_hash(data: dict) -> str:
+    """Hash do conteúdo essencial — usado pelo pipeline para detetar updates."""
+    parts = [
+        data.get("texto_integral", "") or "",
+        data.get("processo", "") or "",
+        str(data.get("data_sessao") or ""),
+    ]
+    combined = "|".join(parts)
+    return hashlib.sha256(combined.encode("utf-8")).hexdigest()
+
+
+def _parse_lisboa_date(text: str) -> Optional[str]:
+    """Procura a assinatura 'Lisboa, DD de MES de YYYY' e devolve ISO."""
+    m = _RE_LISBOA_DATE.search(text)
+    if not m:
+        return None
+    day = int(m.group(1))
+    mes_raw = m.group(2).lower()
+    # Tolera "março" e "marco"; remove acentos comuns.
+    mes_key = (mes_raw
+               .replace("á", "a").replace("é", "e").replace("ç", "c"))
+    month = _MESES.get(mes_key)
+    if not month:
+        return None
+    year = int(m.group(3))
+    if year < 1983 or year > 2099:
+        return None
+    return f"{year:04d}-{month:02d}-{day:02d}"
+
+
+def parse_tc_acordao(raw_body: bytes, url: str) -> Optional[dict]:
+    """Parse um acórdão TC oficial em dict pronto para o pipeline.
+
+    Args:
+        raw_body: bytes da resposta HTTP.
+        url: URL original (guardada em url_original).
+
+    Returns:
+        Dict com os campos do schema acordaos, ou None se a página não
+        tiver os essenciais (processo, número de acórdão).
+    """
+    html = decode_response(raw_body)
+    soup = BeautifulSoup(html, "lxml")
+
+    block = soup.find("div", class_="textoacordao")
+    if not block:
+        logger.warning("TC %s: sem div.textoacordao — saltando.", url)
+        return None
+
+    block_text = block.get_text("\n", strip=True)
+
+    data = {
+        "tribunal": "TC",
+        "processo": None,
+        "data_sessao": None,
+        "relator": None,
+        "votacao": None,
+        "meio_processual": None,
+        "decisao_resumo": None,
+        "area_tematica": None,
+        "seccao": None,
+        "n_convencional": None,
+        "n_documento": None,
+        "privacidade": None,
+        "sumario": None,
+        "texto_integral": block_text,
+        "url_original": url,
+        "doc_id": _doc_id_from_url(url),
+        "hash_conteudo": None,
+        "descritores": [],
+        "legislacao_nacional": None,
+        "jurisprudencia_nacional": None,
+        "legislacao_comunitaria": None,
+        "source": "tc_official",
+    }
+
+    # Processo: "Processo n.º X/YYYY".
+    m_proc = _RE_PROCESSO.search(block_text)
+    if m_proc:
+        num = m_proc.group(1).strip()
+        ano = m_proc.group(2)
+        # Normaliza para formato consistente "NNN/YY" que casa com a grid v22.
+        if ano:
+            ano2 = ano[-2:] if len(ano) >= 2 else ano
+            data["processo"] = f"{num}/{ano2}"
+        else:
+            data["processo"] = num
+
+    # Número do acórdão -> n_documento (semântica equivalente do DGSI).
+    # Procura no texto extraído pelo BS4, que normaliza o whitespace entre
+    # "ACÓRDÃO" e "Nº" — o raw HTML mete-os em linhas separadas.
+    m_ac = _RE_ACORDAO_NUM.search(block_text)
+    if m_ac:
+        data["n_documento"] = f"{m_ac.group(1)}/{m_ac.group(2)}"
+
+    # Secção / Plenário.
+    m_sec = _RE_SECCAO.search(block_text)
+    if m_sec:
+        data["seccao"] = m_sec.group(1)
+
+    # Relator.
+    m_rel = _RE_RELATOR.search(block_text)
+    if m_rel:
+        relator_raw = m_rel.group(1).strip()
+        # O regex pode apanhar texto a mais; corta no primeiro line break ou
+        # no início do "Acordam" (que segue tipicamente).
+        relator_raw = re.split(r"\s*(?:Acordam|[\n\r])", relator_raw)[0]
+        data["relator"] = normalize_relator(relator_raw)
+
+    # Data — assinatura "Lisboa, X de Y de Z" no fim.
+    data["data_sessao"] = _parse_lisboa_date(block_text)
+
+    data["hash_conteudo"] = _compute_hash(data)
+
+    if not data["processo"] and not data["n_documento"]:
+        logger.warning("TC %s: sem processo nem n_documento — saltando.", url)
+        return None
+
+    # Se falta o processo mas temos n_documento, usamos o número do acórdão
+    # como processo (chave UNIQUE precisa de algo).
+    if not data["processo"]:
+        data["processo"] = data["n_documento"]
+
+    return data
+
+
+def _doc_id_from_url(url: str) -> Optional[str]:
+    """Extrai 'YYYYNNNN' do URL como doc_id (cabe nos 64 chars do schema)."""
+    if not url:
+        return None
+    m = re.search(r"/(\d{6,8})\.html", url)
+    return m.group(1) if m else None

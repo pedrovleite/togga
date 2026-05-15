@@ -327,6 +327,10 @@ class TribunalStatus(BaseModel):
     last_completed_full_pass_at: datetime | None = None
     cursor_age_min: int | None = None  # mins desde último write
     running_now: bool = False  # heurística: cursor escrito últimos 15 min
+    # Breakdown por origem (preenchido só quando há > 1 source para o
+    # tribunal — actualmente só o TC). Permite distinguir cobertura DGSI
+    # legado vs. fonte oficial tribunalconstitucional.pt.
+    source_breakdown: dict[str, int] | None = None
 
 
 class CrawlerStatus(BaseModel):
@@ -406,6 +410,20 @@ async def crawler_status(
         """,
     )
 
+    # Breakdown por (tribunal, source) — usado para o TC distinguir DGSI
+    # legacy vs. tc_official. Só populamos source_breakdown quando há mais
+    # do que uma source para esse tribunal (evita ruído UI nos restantes).
+    source_rows = await db.fetch(
+        """
+        SELECT tribunal, source, COUNT(*) AS cnt
+        FROM acordaos WHERE removed_at IS NULL
+        GROUP BY tribunal, source
+        """,
+    )
+    by_tribunal: dict[str, dict[str, int]] = {}
+    for sr in source_rows:
+        by_tribunal.setdefault(sr["tribunal"], {})[sr["source"]] = sr["cnt"]
+
     tribunais: list[TribunalStatus] = []
     total_db = 0
     total_index = 0
@@ -421,6 +439,8 @@ async def crawler_status(
             and (r["last_run_finished_at"] is None
                  or r["last_run_started_at"] > r["last_run_finished_at"])
         )
+        srcs = by_tribunal.get(r["tribunal"], {})
+        source_breakdown = srcs if len(srcs) > 1 else None
         tribunais.append(TribunalStatus(
             tribunal=r["tribunal"],
             db_count=db_count,
@@ -432,6 +452,7 @@ async def crawler_status(
             last_completed_full_pass_at=r["last_completed_full_pass_at"],
             cursor_age_min=int(age) if age is not None else None,
             running_now=running,
+            source_breakdown=source_breakdown,
         ))
         total_db += db_count
         total_index += idx_est

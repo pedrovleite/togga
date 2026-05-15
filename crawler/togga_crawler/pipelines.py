@@ -171,6 +171,10 @@ class PostgresPipeline:
         )
         params = dict(item)
         params["texto_integral_unavailable"] = unavailable
+        # Default 'dgsi' permite que spiders DGSI legacy não precisem
+        # de declarar source; novos spiders (ex.: tc_official) passam
+        # explicitamente via item ou via SOURCE_OVERRIDE no spider.
+        params.setdefault("source", "dgsi")
 
         self.cursor.execute(
             """
@@ -180,7 +184,8 @@ class PostgresPipeline:
                 n_convencional, n_documento, privacidade, sumario,
                 texto_integral, url_original, doc_id, hash_conteudo,
                 legislacao_nacional, jurisprudencia_nacional,
-                legislacao_comunitaria, texto_integral_unavailable
+                legislacao_comunitaria, texto_integral_unavailable,
+                source
             ) VALUES (
                 %(tribunal)s, %(processo)s, %(data_sessao)s, %(relator)s,
                 %(votacao)s, %(meio_processual)s, %(decisao_resumo)s,
@@ -189,7 +194,7 @@ class PostgresPipeline:
                 %(texto_integral)s, %(url_original)s, %(doc_id)s,
                 %(hash_conteudo)s, %(legislacao_nacional)s,
                 %(jurisprudencia_nacional)s, %(legislacao_comunitaria)s,
-                %(texto_integral_unavailable)s
+                %(texto_integral_unavailable)s, %(source)s
             )
             ON CONFLICT (tribunal, processo)
             DO UPDATE SET
@@ -212,6 +217,7 @@ class PostgresPipeline:
                 jurisprudencia_nacional = EXCLUDED.jurisprudencia_nacional,
                 legislacao_comunitaria = EXCLUDED.legislacao_comunitaria,
                 texto_integral_unavailable = EXCLUDED.texto_integral_unavailable,
+                source = EXCLUDED.source,
                 atualizado_em = NOW()
             WHERE acordaos.hash_conteudo IS DISTINCT FROM EXCLUDED.hash_conteudo
             """,

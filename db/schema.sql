@@ -39,6 +39,8 @@ CREATE TABLE public.acordaos (
     url_original    TEXT NOT NULL UNIQUE,
     doc_id          VARCHAR(64),
     hash_conteudo   VARCHAR(64),
+    source          VARCHAR(20) NOT NULL DEFAULT 'dgsi'
+                    CHECK (source IN ('dgsi', 'tc_official')),
     criado_em       TIMESTAMP DEFAULT NOW(),
     atualizado_em   TIMESTAMP DEFAULT NOW(),
 
