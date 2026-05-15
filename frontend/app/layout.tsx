@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import Link from "next/link";
 import { Footer } from "./components/footer";
+import { InternalPathTracker } from "./components/internal-path-tracker";
 import { ThemeToggle } from "./components/theme-toggle";
 import { UserMenu } from "./components/user-menu";
 import "./globals.css";
@@ -28,6 +29,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: `try{if(localStorage.theme==="dark"||(!localStorage.theme&&matchMedia("(prefers-color-scheme:dark)").matches))document.documentElement.classList.add("dark")}catch(e){}` }} />
       </head>
       <body className="min-h-full flex flex-col bg-background text-foreground">
+        <InternalPathTracker />
         <header className="border-b border-neutral-200 dark:border-neutral-800">
           <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4">
             <div className="flex items-center gap-6">

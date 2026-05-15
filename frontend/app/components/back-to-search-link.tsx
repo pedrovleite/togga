@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import type { MouseEvent } from "react";
+import { LAST_INTERNAL_PATH_KEY } from "./internal-path-tracker";
 
 export function BackToSearchLink() {
   const router = useRouter();
@@ -13,14 +14,18 @@ export function BackToSearchLink() {
       return;
     }
     e.preventDefault();
-    // window.history.length > 1 means there is a previous entry to go to;
-    // otherwise the user landed here directly (deep link / new tab) and
-    // we fall back to /search instead of leaving the site.
-    if (typeof window !== "undefined" && window.history.length > 1) {
-      router.back();
-    } else {
-      router.push("/search");
+
+    // Prefer the last internal path tracked by InternalPathTracker, so that
+    // /search → /acordao/X → /acordao/Y → "voltar" lands on /acordao/X and a
+    // deep-link entry (no internal history) falls back to /search.
+    let target = "/search";
+    try {
+      const stored = sessionStorage.getItem(LAST_INTERNAL_PATH_KEY);
+      if (stored) target = stored;
+    } catch {
+      // sessionStorage disabled — keep /search fallback.
     }
+    router.push(target);
   }
 
   return (
