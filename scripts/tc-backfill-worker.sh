@@ -15,8 +15,9 @@
 #   3. docker compose run --rm crawler scrapy crawl tc_official \
 #        -a year_min=X -a year_max=Y
 #   4. UPDATE status='completed'/'failed' + finished_at + last_processed_year.
-#   5. Se completed: dispara `tc_backfill_descritores --since-job-id`
-#      (Story 2.3, próximo PR).
+#   5. Story 2.3: se completed, encadeia `tc_backfill_descritores
+#      --since-job-id=$JOB_ID --emit-coverage-json`. Lê coverage_pct
+#      e marca `completed_with_warnings` se <90%.
 
 set -e
 
@@ -143,7 +144,63 @@ if [ "$EXIT_CODE" -eq 0 ]; then
                 inserts_new=$INSERTS_NEW,
                 updated_at=NOW()
             WHERE job_id='$JOB_ID';"
-    log "job $JOB_ID: COMPLETED items=$ITEMS_SCRAPED inserts_new=$INSERTS_NEW"
+    log "job $JOB_ID: spider COMPLETED items=$ITEMS_SCRAPED inserts_new=$INSERTS_NEW"
+
+    # Story 2.3: chain Pass 2 dos descritores. Só para acórdãos
+    # criados durante a janela deste job (via --since-job-id).
+    # Limita o custo: ~5-10 min por job, mesmo em runs grandes
+    # (vs. ~90 min em modo full).
+    log "job $JOB_ID: chaining descritores pass (Story 2.3)"
+    DESC_START=$(date +%s)
+    DESC_EXIT=0
+    DESC_OUTPUT=$(docker compose -f docker-compose.prod.yml --profile crawl run --rm \
+        crawler python scripts/tc_backfill_descritores.py \
+        --since-job-id="$JOB_ID" --emit-coverage-json 2>&1) || DESC_EXIT=$?
+    echo "$DESC_OUTPUT" >> "$LOG_FILE"
+    DESC_ELAPSED=$(( $(date +%s) - DESC_START ))
+
+    # Sentinel `COVERAGE_JSON: {...}` é emitido pelo script no final.
+    # Filtramos pela linha que arranca com o prefixo — robusto a logs
+    # de stderr interleaved e independente de nesting do JSON.
+    DESC_JSON=$(echo "$DESC_OUTPUT" | grep '^COVERAGE_JSON: ' | tail -n 1 | sed 's/^COVERAGE_JSON: //')
+    COVERAGE_PCT=$(echo "$DESC_JSON" | python3 -c "import json,sys; d=json.loads(sys.stdin.read() or '{}'); print(d.get('coverage_pct', 0))" 2>/dev/null || echo "0")
+    DESC_TOTAL=$(echo "$DESC_JSON" | python3 -c "import json,sys; d=json.loads(sys.stdin.read() or '{}'); print(d.get('total', 0))" 2>/dev/null || echo "0")
+
+    if [ "$DESC_EXIT" -ne 0 ]; then
+        # Pass 2 falhou — não é fatal. Backfill ficou OK, só a chain
+        # de descritores é que está incompleta. Marcamos warnings.
+        log "job $JOB_ID: descritores pass FAILED exit=$DESC_EXIT elapsed=${DESC_ELAPSED}s — marking completed_with_warnings"
+        psql_q "UPDATE tc_backfill_jobs
+                SET status='completed_with_warnings',
+                    errors=errors || jsonb_build_array(jsonb_build_object(
+                        'at', NOW()::text,
+                        'reason', 'descritores_pass_failed',
+                        'exit_code', $DESC_EXIT
+                    )),
+                    updated_at=NOW()
+                WHERE job_id='$JOB_ID';"
+    elif [ "$DESC_TOTAL" = "0" ]; then
+        # Janela do job não produziu acórdãos novos (ex.: year range
+        # não tinha nada novo). Não há nada para reconciliar — não é
+        # warning, é "ok, sem trabalho". Não tocamos no status.
+        log "job $JOB_ID: descritores pass — 0 acórdãos no scope, nada a reconciliar"
+    else
+        BELOW_THRESHOLD=$(python3 -c "print(1 if float('$COVERAGE_PCT') < 90.0 else 0)" 2>/dev/null || echo "0")
+        if [ "$BELOW_THRESHOLD" = "1" ]; then
+            log "job $JOB_ID: descritores coverage=${COVERAGE_PCT}% (n=$DESC_TOTAL) < 90% — marking completed_with_warnings"
+            psql_q "UPDATE tc_backfill_jobs
+                    SET status='completed_with_warnings',
+                        descritores_coverage_pct=$COVERAGE_PCT,
+                        updated_at=NOW()
+                    WHERE job_id='$JOB_ID';"
+        else
+            log "job $JOB_ID: descritores coverage=${COVERAGE_PCT}% (n=$DESC_TOTAL) elapsed=${DESC_ELAPSED}s — COMPLETED"
+            psql_q "UPDATE tc_backfill_jobs
+                    SET descritores_coverage_pct=$COVERAGE_PCT,
+                        updated_at=NOW()
+                    WHERE job_id='$JOB_ID';"
+        fi
+    fi
     JOB_ID=""
 else
     # Failed — preserva last_processed_year (worker estima como último ano

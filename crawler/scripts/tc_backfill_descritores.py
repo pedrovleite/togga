@@ -24,7 +24,10 @@ Uso:
     DATABASE_URL=... python tc_backfill_descritores.py --limit 5
 """
 
+from __future__ import annotations
+
 import argparse
+import json
 import logging
 import os
 import re
@@ -136,17 +139,86 @@ def acordao_label_to_n_documento(label: str) -> str | None:
     return f"{num}/{year}"
 
 
-def build_acordao_index(conn) -> dict[str, int]:
-    """Mapa n_documento -> acordao.id para todos os acórdãos TC oficiais
-    actualmente em BD. Usado para resolver as referências da grid."""
+def build_acordao_index(conn, since_job_id: str | None = None) -> dict[str, int]:
+    """Mapa n_documento -> acordao.id para acórdãos TC oficiais em BD.
+
+    Quando `since_job_id` é dado, restringe a acórdãos criados/actualizados
+    dentro da janela do job (`created_at BETWEEN job.started_at AND
+    job.finished_at`). Útil para rodar Pass 2 logo após um backfill
+    específico (Story 2.3 do PRD backfill-efficiency) sem reprocessar
+    o histórico todo.
+    """
     cur = conn.cursor()
-    cur.execute(
-        "SELECT id, n_documento FROM acordaos "
-        "WHERE source = 'tc_official' AND n_documento IS NOT NULL"
-    )
+    if since_job_id:
+        cur.execute(
+            """
+            SELECT a.id, a.n_documento
+            FROM acordaos a
+            JOIN tc_backfill_jobs j ON j.job_id = %s
+            WHERE a.source = 'tc_official'
+              AND a.n_documento IS NOT NULL
+              AND j.started_at IS NOT NULL
+              AND a.criado_em >= j.started_at
+              AND (j.finished_at IS NULL OR a.criado_em <= j.finished_at)
+            """,
+            (since_job_id,),
+        )
+    else:
+        cur.execute(
+            "SELECT id, n_documento FROM acordaos "
+            "WHERE source = 'tc_official' AND n_documento IS NOT NULL"
+        )
     idx = {n_doc: aid for aid, n_doc in cur.fetchall()}
     cur.close()
     return idx
+
+
+def compute_descritores_coverage(conn, since_job_id: str | None = None) -> tuple[int, int]:
+    """Devolve `(acordaos_com_descritor, total_acordaos)` para o job (ou
+    todos os tc_official quando `since_job_id` é None).
+
+    Story 2.3: usado pelo worker para decidir se o job termina como
+    `completed` ou `completed_with_warnings` (<90% de cobertura).
+    """
+    cur = conn.cursor()
+    if since_job_id:
+        cur.execute(
+            """
+            SELECT
+              COUNT(DISTINCT a.id) FILTER (
+                  WHERE EXISTS (
+                      SELECT 1 FROM acordao_descritores ad
+                      WHERE ad.acordao_id = a.id
+                  )
+              ) AS with_desc,
+              COUNT(*) AS total
+            FROM acordaos a
+            JOIN tc_backfill_jobs j ON j.job_id = %s
+            WHERE a.source = 'tc_official'
+              AND j.started_at IS NOT NULL
+              AND a.criado_em >= j.started_at
+              AND (j.finished_at IS NULL OR a.criado_em <= j.finished_at)
+            """,
+            (since_job_id,),
+        )
+    else:
+        cur.execute(
+            """
+            SELECT
+              COUNT(DISTINCT a.id) FILTER (
+                  WHERE EXISTS (
+                      SELECT 1 FROM acordao_descritores ad
+                      WHERE ad.acordao_id = a.id
+                  )
+              ) AS with_desc,
+              COUNT(*) AS total
+            FROM acordaos a
+            WHERE a.source = 'tc_official'
+            """,
+        )
+    row = cur.fetchone()
+    cur.close()
+    return (row[0] or 0, row[1] or 0)
 
 
 def upsert_descritor(conn, nome: str) -> int:
@@ -217,6 +289,17 @@ def main():
         "--start-from", type=int, default=0,
         help="Saltar os primeiros N descritores (resume)."
     )
+    parser.add_argument(
+        "--since-job-id", type=str, default=None,
+        help="Restringe reconciliação aos acórdãos criados durante o job "
+             "indicado (UUID de tc_backfill_jobs). Story 2.3.",
+    )
+    parser.add_argument(
+        "--emit-coverage-json", action="store_true",
+        help="No fim imprime uma linha JSON com {coverage_pct, with_desc, "
+             "total} em stdout. Usado pelo worker para preencher "
+             "tc_backfill_jobs.descritores_coverage_pct.",
+    )
     args = parser.parse_args()
 
     database_url = os.environ.get("DATABASE_URL")
@@ -228,11 +311,15 @@ def main():
     conn.autocommit = False
     logger.info("Conectado à BD.")
 
-    acordao_idx = build_acordao_index(conn)
-    logger.info("BD tem %d acórdãos TC oficiais para reconciliar.",
-                len(acordao_idx))
+    acordao_idx = build_acordao_index(conn, since_job_id=args.since_job_id)
+    scope = f"job {args.since_job_id}" if args.since_job_id else "todos os tc_official"
+    logger.info("BD tem %d acórdãos para reconciliar (%s).",
+                len(acordao_idx), scope)
     if not acordao_idx:
-        logger.warning("Sem acórdãos TC oficiais em BD — correr Pass 1 primeiro.")
+        logger.warning("Sem acórdãos TC oficiais no scope — correr Pass 1 primeiro.")
+        if args.emit_coverage_json:
+            payload = json.dumps({"coverage_pct": 0.0, "with_desc": 0, "total": 0})
+            print(f"COVERAGE_JSON: {payload}")
         return
 
     session = requests.Session()
@@ -281,6 +368,27 @@ def main():
         "Done. %d novos links criados, %d acórdãos da grid sem match local.",
         total_links_new, total_unresolved,
     )
+
+    with_desc, total = compute_descritores_coverage(
+        conn, since_job_id=args.since_job_id
+    )
+    coverage_pct = (with_desc / total * 100.0) if total else 0.0
+    logger.info(
+        "Coverage: %d / %d acórdãos com descritor (%.1f%%).",
+        with_desc, total, coverage_pct,
+    )
+
+    if args.emit_coverage_json:
+        # Sentinel `COVERAGE_JSON: …` para o worker grep-ar sem
+        # contaminação de logger output (logs vão para stderr, mas
+        # stderr está combinado em 2>&1 no worker).
+        payload = json.dumps({
+            "coverage_pct": round(coverage_pct, 2),
+            "with_desc": with_desc,
+            "total": total,
+        })
+        print(f"COVERAGE_JSON: {payload}")
+
     conn.close()
 
 
