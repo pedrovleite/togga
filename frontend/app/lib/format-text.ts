@@ -5,7 +5,9 @@
  *   "3\n.\nDas custas"  → should be "3. Das custas"
  *   "ex\nvi\ndo artigo" → should be "ex vi do artigo"
  *
- * This module stitches fragments back together before formatting.
+ * Some tribunals (notably TC) also emit text with single newlines for
+ * line-wrapping inside paragraphs AND zero blank lines between paragraphs.
+ * For those, we infer paragraph breaks from structural cues.
  */
 
 function escapeHtml(text: string): string {
@@ -16,9 +18,14 @@ function escapeHtml(text: string): string {
 }
 
 const ROMAN = /^(X{0,3})(IX|IV|V?I{0,3})$/;
+const ROMAN_PREFIX = /^([IVXLC]+)\s*[.)\-–—]/;
+const NUM_PREFIX = /^(\d{1,2})\s*[.)\-–—]/;
+const ALPHA_LIST_PREFIX = /^[a-z]{1,3}\s*[.)\-–—](?:\s|$)/i;
+const ANCHOR_WORDS = /^(Acordam|Acordaram|Acordou|Pelo\s+exposto|Nestes\s+termos|Em\s+conclus[ãa]o|Considerando|Em\s+resumo|Dispositivo|Decis[ãa]o)\b/i;
 
 function isRomanNumeral(s: string): boolean {
-  return ROMAN.test(s.trim().toUpperCase()) && s.trim().length > 0;
+  const t = s.trim().toUpperCase();
+  return t.length > 0 && ROMAN.test(t);
 }
 
 /**
@@ -26,10 +33,8 @@ function isRomanNumeral(s: string): boolean {
  *
  * Rules:
  * 1. A line that is just punctuation (".", ",", ";", ":") → append to previous line
- * 2. A line that is just a number (1-3 digits) → join with next line(s) to form "3. Das custas"
- * 3. A very short line (< 4 chars, not a Roman numeral) followed by continuation → join
- * 4. A line starting with lowercase → continuation of previous line
- * 5. Lines that are common inline Latin phrases split across lines → join
+ * 2. A line that is just a number (with optional trailing "." or ")") → join with next line(s)
+ * 3. A line ending mid-word and followed by a lowercase line → continuation
  */
 function stitchLines(text: string): string {
   const lines = text.split("\n");
@@ -40,7 +45,6 @@ function stitchLines(text: string): string {
     const line = lines[i].trimEnd();
     const nextLine = i + 1 < lines.length ? lines[i + 1].trimEnd() : "";
 
-    // Empty line → keep as paragraph separator
     if (line.trim() === "") {
       result.push("");
       i++;
@@ -57,48 +61,75 @@ function stitchLines(text: string): string {
       continue;
     }
 
-    // Line is just a number (1-3 digits) — likely "3\n.\nDas custas"
-    if (/^\d{1,3}$/.test(line.trim())) {
-      // Look ahead: is next line just "." or starts with "."?
+    // Line is just a Roman marker — possibly followed by a separator on the next line
+    // ("I" then "-" then " Title"), or already including the separator ("I.", "II -")
+    const romanWithSep = line.trim().match(/^([IVXLC]+)\s*[.)\-–—]$/);
+    const romanOnly = line.trim().match(/^([IVXLC]+)$/);
+    let romanCombined: string | null = null;
+    let romanJ = i + 1;
+    if (romanWithSep && isRomanNumeral(romanWithSep[1])) {
+      romanCombined = line.trim();
+    } else if (
+      romanOnly &&
+      isRomanNumeral(romanOnly[1]) &&
+      romanJ < lines.length &&
+      /^[.\-–—)]+$/.test(lines[romanJ].trim())
+    ) {
+      romanCombined = line.trim() + " " + lines[romanJ].trim();
+      romanJ++;
+    }
+    if (romanCombined !== null) {
+      while (romanJ < lines.length && lines[romanJ].trim() === "") romanJ++;
+      if (romanJ < lines.length && lines[romanJ].trim().length > 0) {
+        romanCombined += " " + lines[romanJ].trim();
+        result.push(romanCombined.replace(/\s+/g, " "));
+        i = romanJ + 1;
+        continue;
+      }
+      result.push(romanCombined.replace(/\s+/g, " "));
+      i++;
+      continue;
+    }
+
+    // Line is just a digit marker: "1", "1.", "1)" — likely an orphaned list marker
+    if (/^\d{1,3}[.)]?$/.test(line.trim())) {
       let combined = line.trim();
+      // ensure trailing dot
+      if (!/[.)]/.test(combined)) combined += ".";
       let j = i + 1;
 
       // Consume following punctuation-only lines
       while (j < lines.length && /^[.,;:)]+$/.test(lines[j].trim())) {
-        combined += lines[j].trim();
         j++;
       }
-
-      // Consume following empty lines
+      // Consume following empty lines (preserve up to one blank for para break)
       while (j < lines.length && lines[j].trim() === "") {
         j++;
       }
 
-      // If next non-empty line starts with uppercase (heading text), join
       if (j < lines.length && lines[j].trim().length > 0) {
         combined += " " + lines[j].trim();
         result.push(combined);
         i = j + 1;
         continue;
       }
-
-      // Otherwise just skip the orphan number (footnote marker)
       i++;
       continue;
     }
 
-    // Next line starts with lowercase → continuation of current line
-    // Keep joining as long as subsequent lines also start with lowercase
+    // Next line starts with lowercase → continuation (unless it's a list marker like "a)", "aa)")
     if (
       nextLine.trim().length > 0 &&
-      /^[a-záàâãéèêíïóôõúüç]/.test(nextLine.trim())
+      /^[a-záàâãéèêíïóôõúüç]/.test(nextLine.trim()) &&
+      !ALPHA_LIST_PREFIX.test(nextLine.trim())
     ) {
       let combined = line.trimEnd() + " " + nextLine.trim();
       let j = i + 2;
       while (
         j < lines.length &&
         lines[j].trim().length > 0 &&
-        /^[a-záàâãéèêíïóôõúüç]/.test(lines[j].trim())
+        /^[a-záàâãéèêíïóôõúüç]/.test(lines[j].trim()) &&
+        !ALPHA_LIST_PREFIX.test(lines[j].trim())
       ) {
         combined += " " + lines[j].trim();
         j++;
@@ -108,7 +139,6 @@ function stitchLines(text: string): string {
       continue;
     }
 
-    // Default: keep line as-is
     result.push(line);
     i++;
   }
@@ -117,28 +147,72 @@ function stitchLines(text: string): string {
 }
 
 /**
- * Second pass: collapse remaining excessive blank lines and
- * join lines within a paragraph that were split by HTML elements.
+ * Infer paragraph breaks for inputs that arrive without blank lines.
+ *
+ * Runs after stitchLines, before paragraph-splitting. Inserts a blank line
+ * before any line that clearly starts a new paragraph (heading marker,
+ * numbered item, anchor word, or sentence boundary after terminal punctuation).
  */
-function collapseWhitespace(text: string): string {
-  // Collapse 3+ newlines to 2 (paragraph break)
-  let result = text.replace(/\n{3,}/g, "\n\n");
+function inferParagraphBreaks(text: string): string {
+  const lines = text.split("\n");
+  const out: string[] = [];
 
-  // Remove trailing whitespace
+  for (let i = 0; i < lines.length; i++) {
+    const cur = lines[i];
+    const trimmed = cur.trim();
+    const prevTrimmed = i > 0 ? lines[i - 1].trim() : "";
+
+    if (trimmed === "") {
+      out.push("");
+      continue;
+    }
+
+    let startsNewPara = false;
+    if (i > 0 && prevTrimmed !== "") {
+      if (ROMAN_PREFIX.test(trimmed)) {
+        // Confirm it's a real Roman numeral (avoid false positives like "ID")
+        const m = trimmed.match(ROMAN_PREFIX);
+        if (m && isRomanNumeral(m[1])) startsNewPara = true;
+      } else if (NUM_PREFIX.test(trimmed)) {
+        startsNewPara = true;
+      } else if (ALPHA_LIST_PREFIX.test(trimmed)) {
+        startsNewPara = true;
+      } else if (ANCHOR_WORDS.test(trimmed)) {
+        startsNewPara = true;
+      } else if (
+        /[.!?»”"]$/.test(prevTrimmed) &&
+        /^[A-ZÁÀÂÃÉÊÍÓÔÕÚÇ«"]/.test(trimmed) &&
+        prevTrimmed.length > 30
+      ) {
+        // Sentence boundary heuristic — only when previous looks like a complete sentence
+        startsNewPara = true;
+      }
+    }
+
+    if (startsNewPara && out.length > 0 && out[out.length - 1] !== "") {
+      out.push("");
+    }
+    out.push(cur);
+  }
+
+  return out.join("\n");
+}
+
+function collapseWhitespace(text: string): string {
+  let result = text.replace(/\n{3,}/g, "\n\n");
   result = result
     .split("\n")
     .map((l) => l.trimEnd())
     .join("\n");
-
   return result.trim();
 }
 
 /**
- * Third pass: merge orphan paragraphs (short fragments like single words)
- * back into the previous paragraph. This handles cases where the HTML
- * parser split a sentence across multiple blank-line-separated blocks:
- *   "desconsideradas\n\npelo\n\ncoletivo\n\ndo\n\nTRL,"
- *   → "desconsideradas pelo coletivo do TRL,"
+ * Merge orphan paragraphs that are clearly continuations of the previous one.
+ *
+ * Conservative: only merges if the paragraph starts with lowercase (clear
+ * continuation), or is a single non-heading word. Keeps short uppercase
+ * paragraphs (legitimate short sentences, labels) intact.
  */
 function mergeOrphanParagraphs(text: string): string {
   const paragraphs = text.split(/\n\n+/);
@@ -148,17 +222,21 @@ function mergeOrphanParagraphs(text: string): string {
     const trimmed = para.trim();
     if (!trimmed) continue;
 
-    // A "short fragment" is a paragraph with very few words (1-3)
-    // that doesn't look like a heading or standalone content
+    const startsLowercase = /^[a-záàâãéèêíïóôõúüç]/.test(trimmed);
+    const isListMarker = ALPHA_LIST_PREFIX.test(trimmed);
     const wordCount = trimmed.split(/\s+/).length;
-    const isShort = wordCount <= 3 && trimmed.length < 40;
-    const isNotHeading =
-      !/^[IVXLC]+\s*[.)\-–—]/.test(trimmed) &&
-      !/^\d+\s*[.)]/.test(trimmed) &&
-      !/^Acordam\s/i.test(trimmed);
+    const isSingleWord = wordCount === 1 && trimmed.length < 20;
+    const looksLikeNewPara =
+      ROMAN_PREFIX.test(trimmed) ||
+      /^\d+\s*[.)\-–—]/.test(trimmed) ||
+      ANCHOR_WORDS.test(trimmed) ||
+      isListMarker;
 
-    if (isShort && isNotHeading && merged.length > 0) {
-      // Append to previous paragraph
+    if (
+      merged.length > 0 &&
+      !looksLikeNewPara &&
+      (startsLowercase || isSingleWord)
+    ) {
       merged[merged.length - 1] += " " + trimmed;
     } else {
       merged.push(trimmed);
@@ -168,24 +246,53 @@ function mergeOrphanParagraphs(text: string): string {
   return merged.join("\n\n");
 }
 
-const SECTION_HEADING = /^((?:[IVXLC]+|[0-9]+)\s*[.)\-–—]\s*)(.+)/;
+/**
+ * Decide whether a paragraph-sized line should render as <h3>.
+ *
+ * Headings are short (<= 80 chars), have a Roman/number prefix, and the
+ * remaining label is either empty or a few uppercase-leading words without
+ * inner commas/semicolons or trailing colons.
+ */
+function isHeadingLine(line: string): boolean {
+  if (line.length > 80) return false;
+
+  const m = line.match(/^((?:[IVXLC]+|\d{1,2})\s*[.)\-–—])\s*(.*)$/);
+  if (!m) return false;
+
+  const prefix = m[1];
+  const rest = m[2].trim();
+  const prefixCore = prefix.replace(/[.\-–—)\s]/g, "");
+
+  const isRoman = /^[IVXLC]+$/.test(prefixCore);
+
+  if (isRoman) {
+    if (!isRomanNumeral(prefixCore)) return false;
+    if (rest === "") return true;
+    if (/[,;]/.test(rest)) return false;
+    if (rest.endsWith(":")) return false;
+    return true;
+  }
+
+  // Numbered: stricter — must be a short label
+  if (rest === "") return false;
+  if (rest.length > 50) return false;
+  if (/[,;]/.test(rest)) return false;
+  if (rest.endsWith(":")) return false;
+  if (!/^[A-ZÁÀÂÃÉÊÍÓÔÕÚÇ«"]/.test(rest)) return false;
+  const words = rest.split(/\s+/);
+  return words.length <= 4;
+}
 
 export function formatJuridicalText(raw: string | null | undefined): string {
   if (!raw) return "";
 
-  // Normalize line endings
   let text = raw.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
 
-  // Phase 1: Stitch fragmented lines (within same paragraph)
   text = stitchLines(text);
-
-  // Phase 2: Collapse whitespace
+  text = inferParagraphBreaks(text);
   text = collapseWhitespace(text);
-
-  // Phase 3: Merge orphan paragraphs (single words as separate paragraphs)
   text = mergeOrphanParagraphs(text);
 
-  // Phase 3: Split into paragraphs and format
   const paragraphs = text.split(/\n\n+/);
   const htmlParts: string[] = [];
 
@@ -195,25 +302,15 @@ export function formatJuridicalText(raw: string | null | undefined): string {
 
     const singleLine = trimmed.replace(/\n/g, " ").replace(/\s+/g, " ").trim();
 
-    // Skip very short orphan content (leftover markers)
     if (singleLine.length <= 2 && /^[\d.,;:]+$/.test(singleLine)) continue;
 
-    // Check if it's a section heading
-    const headingMatch = singleLine.match(SECTION_HEADING);
-    if (
-      headingMatch &&
-      singleLine.length < 120 &&
-      (isRomanNumeral(headingMatch[1].replace(/[.\-–—)\s]/g, "")) ||
-        /^\d+[.)]\s/.test(singleLine))
-    ) {
-      const headingText = escapeHtml(singleLine);
+    if (isHeadingLine(singleLine)) {
       htmlParts.push(
-        `<h3 class="mt-8 mb-3 text-base font-semibold text-neutral-900 dark:text-neutral-100">${headingText}</h3>`,
+        `<h3 class="mt-8 mb-3 text-base font-semibold text-neutral-900 dark:text-neutral-100">${escapeHtml(singleLine)}</h3>`,
       );
       continue;
     }
 
-    // "Acordam em..." opening
     if (singleLine.length < 100 && /^Acordam\s/i.test(singleLine)) {
       htmlParts.push(
         `<p class="mb-4 text-center font-medium italic">${escapeHtml(singleLine)}</p>`,
@@ -221,9 +318,7 @@ export function formatJuridicalText(raw: string | null | undefined): string {
       continue;
     }
 
-    // Regular paragraph
-    const escaped = escapeHtml(singleLine);
-    htmlParts.push(`<p class="mb-4">${escaped}</p>`);
+    htmlParts.push(`<p class="mb-4">${escapeHtml(singleLine)}</p>`);
   }
 
   return htmlParts.join("\n");
@@ -237,6 +332,7 @@ export function formatSumario(raw: string | null | undefined): string {
 
   let text = raw.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
   text = stitchLines(text);
+  text = inferParagraphBreaks(text);
   text = collapseWhitespace(text);
   text = mergeOrphanParagraphs(text);
 
