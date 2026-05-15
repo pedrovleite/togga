@@ -85,6 +85,13 @@ INDEX_SETTINGS = {
         "trp": ["tribunal da relação do porto"],
         "trc": ["tribunal da relação de coimbra"],
     },
+    # Default maxTotalHits do Meilisearch é 1000 — para uma base de ~98k
+    # acórdãos isso resulta em "1000 resultados" suspeito redondo em
+    # queries amplas (e.g. "arrendamento"). Sobre-provisionamos para
+    # nunca tocar o cap.
+    "pagination": {
+        "maxTotalHits": 100000,
+    },
 }
 
 QUERY_TEMPLATE = """
