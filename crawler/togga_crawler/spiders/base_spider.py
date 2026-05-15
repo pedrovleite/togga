@@ -8,6 +8,11 @@ import scrapy
 
 from parsers.acordao_parser import parse_acordao
 from parsers.index_parser import parse_index_page
+from togga_crawler.delta_mode_logic import (
+    DEFAULT_DELTA_THRESHOLD_PCT,
+    DEFAULT_LOOKBACK_BUFFER,
+    compute_cursor_mode,
+)
 from togga_crawler.full_pass_logic import compute_full_pass_decision
 
 logger = logging.getLogger(__name__)
@@ -111,31 +116,51 @@ class BaseDGSISpider(scrapy.Spider):
             return None
 
     def _read_cursor_full(self) -> dict:
-        """Read (last_start, last_completed_full_pass_at) e marca run_started.
+        """Read cursor state + decide mode (delta vs backfill).
+
+        Story 1.1: usa `coverage_pct` + `had_full_pass` para escolher
+        entre delta-only (`cursor_start = max(0, last_start - LOOKBACK_BUFFER)`)
+        e backfill clássico. Env `DELTA_ONLY_ENABLED=0` força backfill
+        (kill-switch para rollback).
 
         Returns dict with keys:
-          last_start: int (default 1)
+          last_start: int — cursor de backfill clássico
+          cursor_start: int — onde este run vai começar (depende do modo)
+          mode: str — "delta" | "backfill"
           had_full_pass: bool
         """
         if self._start_from_override is not None:
             logger.info("%s: cursor override start_from=%d",
                         self.tribunal, self._start_from_override)
-            return {"last_start": self._start_from_override,
-                    "had_full_pass": False}
+            return {
+                "last_start": self._start_from_override,
+                "cursor_start": self._start_from_override,
+                "mode": "backfill",
+                "had_full_pass": False,
+            }
 
         conn = self._db_conn()
         if conn is None:
-            return {"last_start": 1, "had_full_pass": False}
+            return {"last_start": 1, "cursor_start": 1, "mode": "backfill",
+                    "had_full_pass": False}
         try:
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT last_start, last_completed_full_pass_at "
-                    "FROM crawl_cursor WHERE tribunal = %s",
+                    """
+                    SELECT cc.last_start, cc.last_completed_full_pass_at,
+                           cc.estimated_universe_size,
+                           (SELECT COUNT(*) FROM acordaos a
+                              WHERE a.tribunal = cc.tribunal
+                                AND a.removed_at IS NULL)
+                    FROM crawl_cursor cc WHERE cc.tribunal = %s
+                    """,
                     (self.tribunal,),
                 )
                 row = cur.fetchone()
                 last_start = row[0] if row and row[0] and row[0] > 0 else 1
                 had_full_pass = bool(row and row[1]) if row else False
+                universe_size = row[2] if row else None
+                count_in_db = row[3] if row else 0
 
                 cur.execute(
                     """
@@ -147,12 +172,50 @@ class BaseDGSISpider(scrapy.Spider):
                     (self.tribunal, last_start),
                 )
             conn.commit()
-            return {"last_start": last_start, "had_full_pass": had_full_pass}
+
+            coverage_pct = (
+                (count_in_db / universe_size) * 100.0
+                if universe_size and universe_size > 0
+                else None
+            )
+            delta_only_enabled = (
+                os.environ.get("DELTA_ONLY_ENABLED", "1").strip() != "0"
+            )
+            try:
+                lookback_buffer = int(
+                    os.environ.get("DELTA_LOOKBACK_BUFFER", DEFAULT_LOOKBACK_BUFFER)
+                )
+            except ValueError:
+                lookback_buffer = DEFAULT_LOOKBACK_BUFFER
+
+            cursor_start, mode = compute_cursor_mode(
+                last_start=last_start,
+                coverage_pct=coverage_pct,
+                had_full_pass=had_full_pass,
+                delta_only_enabled=delta_only_enabled,
+                lookback_buffer=lookback_buffer,
+            )
+
+            logger.info(
+                "%s: [mode: %s] cursor_start=%d last_start=%d "
+                "coverage=%s%% full_pass=%s delta_enabled=%s",
+                self.tribunal, mode, cursor_start, last_start,
+                f"{coverage_pct:.1f}" if coverage_pct is not None else "?",
+                had_full_pass, delta_only_enabled,
+            )
+
+            return {
+                "last_start": last_start,
+                "cursor_start": cursor_start,
+                "mode": mode,
+                "had_full_pass": had_full_pass,
+            }
         except Exception as e:
             logger.warning(
                 "crawl_cursor: read failed (%s) — defaulting to 1", e
             )
-            return {"last_start": 1, "had_full_pass": False}
+            return {"last_start": 1, "cursor_start": 1, "mode": "backfill",
+                    "had_full_pass": False}
         finally:
             conn.close()
 
@@ -175,7 +238,6 @@ class BaseDGSISpider(scrapy.Spider):
         if conn is None:
             return
         try:
-            new_start = self._max_start_seen
             inserts_this_run = getattr(self, "_run_inserts_count", 0)
 
             # Story 4.2: full_pass DB-driven.
@@ -187,7 +249,7 @@ class BaseDGSISpider(scrapy.Spider):
                 cur.execute(
                     """
                     SELECT consecutive_zero_inserts, estimated_universe_size,
-                           last_completed_full_pass_at
+                           last_completed_full_pass_at, last_start
                     FROM crawl_cursor WHERE tribunal = %s
                     """,
                     (self.tribunal,),
@@ -196,6 +258,14 @@ class BaseDGSISpider(scrapy.Spider):
             prev_consecutive = row[0] if row and row[0] is not None else 0
             universe_size = row[1] if row else None
             had_full_pass = bool(row[2]) if row and row[2] else False
+            prev_last_start = row[3] if row and row[3] else 1
+
+            # Story 1.1 safety: em delta mode, `_max_start_seen` arranca
+            # em `cursor_start = last_start - LOOKBACK`. Se o run terminou
+            # cedo (timeout, cap), `_max_start_seen` pode ficar abaixo do
+            # high water mark anterior. NUNCA regredir o cursor — usar
+            # max do que vimos contra o que já estava persistido.
+            new_start = max(self._max_start_seen, prev_last_start)
 
             new_consecutive, should_mark_full_pass = compute_full_pass_decision(
                 new_start=new_start,
@@ -290,15 +360,19 @@ class BaseDGSISpider(scrapy.Spider):
         # --- Modo normal (two-phase) ---
         cursor_info = self._read_cursor_full()
         last_start = cursor_info["last_start"]
+        cursor_start = cursor_info["cursor_start"]
+        mode = cursor_info["mode"]
         had_full_pass = cursor_info["had_full_pass"]
 
-        # Phase continue só corre se ainda há backfill por fazer.
-        # Critério: ainda não houve full_pass, ou force_backfill=true.
-        run_continue = (not had_full_pass) or self._force_backfill
+        # Story 1.1: Phase continue corre em ambos os modos:
+        #   - backfill: Start=last_start (avança o cursor)
+        #   - delta:    Start=cursor_start (= last_start - LOOKBACK_BUFFER)
+        # force_backfill mantém-se como override de emergência.
+        run_continue = mode in ("backfill", "delta") or self._force_backfill
 
-        self._initial_start = last_start
-        self._max_start_seen = last_start
-        self._max_start_any_phase = max(1, last_start)
+        self._initial_start = cursor_start
+        self._max_start_seen = cursor_start
+        self._max_start_any_phase = max(1, cursor_start)
 
         # Phase delta (sempre activa em modo two-phase).
         if self._two_phase:
