@@ -1,3 +1,4 @@
+import os
 from collections import deque
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -335,6 +336,13 @@ class TribunalStatus(BaseModel):
     # tabela crawl_run_stats populada pelo pipeline no close_spider).
     # None quando o spider ainda não correu desde a migration 010.
     last_run_stats: dict | None = None
+    # PRD backfill-efficiency Story 1.3: modo actual do spider.
+    # "delta"    = cov ≥ 95% + had_full_pass + DELTA_ONLY_ENABLED
+    # "backfill" = ainda em backfill clássico (default)
+    # Calculado a cada read; pode variar entre requests se o operador
+    # mexer no `DELTA_ONLY_ENABLED` env.
+    mode: str = "backfill"
+    cursor_start: int | None = None  # onde a próxima run começa (depende do mode)
 
 
 class CrawlerStatus(BaseModel):
@@ -404,6 +412,7 @@ async def crawler_status(
             cc.last_run_started_at,
             cc.last_run_finished_at,
             cc.last_completed_full_pass_at,
+            cc.estimated_universe_size,
             EXTRACT(EPOCH FROM (NOW() - cc.updated_at))::int / 60 AS cursor_age_min
         FROM crawl_cursor cc
         LEFT JOIN (
@@ -454,11 +463,26 @@ async def crawler_status(
             "finish_reason": r["finish_reason"],
         }
 
+    # PRD backfill-efficiency Story 1.3 — mode é derivado a cada read.
+    # Lê env DELTA_ONLY_ENABLED para reflectir kill-switch sem reiniciar.
+    delta_enabled = os.environ.get("DELTA_ONLY_ENABLED", "1").strip() != "0"
+    try:
+        lookback_buffer = int(os.environ.get("DELTA_LOOKBACK_BUFFER", "500"))
+    except ValueError:
+        lookback_buffer = 500
+    DELTA_THRESHOLD = 95.0
+
     tribunais: list[TribunalStatus] = []
     total_db = 0
     total_index = 0
     for r in rows:
-        idx_est = TRIBUNAL_INDEX_SIZE.get(r["tribunal"], 0)
+        # Preferir o universo estimado da DB (Story 1.0); fallback ao hardcoded.
+        # `is not None` evita bug de `or` cair no fallback se valor for 0.
+        idx_est = (
+            r["estimated_universe_size"]
+            if r["estimated_universe_size"] is not None
+            else TRIBUNAL_INDEX_SIZE.get(r["tribunal"], 0)
+        )
         db_count = r["db_count"] or 0
         cov = (db_count / idx_est * 100) if idx_est else 0.0
         age = r["cursor_age_min"]
@@ -472,6 +496,24 @@ async def crawler_status(
         srcs = by_tribunal.get(r["tribunal"], {})
         source_breakdown = srcs if len(srcs) > 1 else None
         last_run = last_run_by_tribunal.get(r["tribunal"])
+
+        # Story 1.3: derivar mode + cursor_start (espelha a lógica do
+        # crawler em togga_crawler/delta_mode_logic.py — duplicação
+        # intencional para evitar dep cruzada entre api e crawler).
+        last_start = r["last_start"] or 1
+        had_full_pass = r["last_completed_full_pass_at"] is not None
+        if (
+            delta_enabled
+            and had_full_pass
+            and idx_est > 0
+            and cov >= DELTA_THRESHOLD
+        ):
+            mode = "delta"
+            cursor_start = max(0, last_start - lookback_buffer)
+        else:
+            mode = "backfill"
+            cursor_start = last_start
+
         tribunais.append(TribunalStatus(
             tribunal=r["tribunal"],
             db_count=db_count,
@@ -485,6 +527,8 @@ async def crawler_status(
             running_now=running,
             source_breakdown=source_breakdown,
             last_run_stats=last_run,
+            mode=mode,
+            cursor_start=cursor_start,
         ))
         total_db += db_count
         total_index += idx_est
