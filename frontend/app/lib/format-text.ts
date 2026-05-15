@@ -117,6 +117,25 @@ function stitchLines(text: string): string {
       continue;
     }
 
+    // Orphan markers + identification labels:
+    // - Degree marker: "5.ª.", "45.º"
+    // - Standalone uppercase letter: "J.", "A."
+    // - Identification label: "27. BB:" (numbered + uppercase short label + colon)
+    // Glue with next non-blank content line; drop the marker if no content follows.
+    if (/^(?:\d+\.[ºª]\.?|[A-Z]\.|\d{1,3}\.\s+[A-Z]+:)$/.test(line.trim())) {
+      const marker = line.trim();
+      let j = i + 1;
+      while (j < lines.length && lines[j].trim() === "") j++;
+      if (j < lines.length && lines[j].trim().length > 0) {
+        result.push(marker + " " + lines[j].trim());
+        i = j + 1;
+        continue;
+      }
+      // No follow-up — skip the orphan marker silently.
+      i++;
+      continue;
+    }
+
     // Next line starts with lowercase → continuation (unless it's a list marker like "a)", "aa)")
     if (
       nextLine.trim().length > 0 &&
