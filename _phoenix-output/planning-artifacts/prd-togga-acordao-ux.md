@@ -92,7 +92,7 @@ Tornar a página de acórdão a montra de qualidade do Togga: textos legíveis e
 
 ### Bloco C — Funcionalidades Pro (P1)
 
-- **FR-C0 (P1, blocker para C1/C2):** O endpoint `/api/auth/me` devolve no body `{ ..., plano: "free" | "pro" | "admin" }`. Estado de erro (401, 5xx) tratado como "anónimo". Os componentes `NoteEditor`, `SaveToCollection` e qualquer outro Pro lêem este campo via um hook `useAuthMe()` partilhado.
+- **FR-C0 (P1, blocker para C1/C2):** O endpoint `/api/auth/me` devolve `{ ..., plano: "free" | "pro", is_admin: boolean, plano_ativo_ate: date|null }`. Estado de erro (401, 5xx) tratado como "anónimo". **Admin é flag separada** (não valor de `plano`) — permissão admin é ortogonal ao tier de pagamento, e o resto da API (admin router, dependencies, payments) já assume `plano in ("free","pro")`. Os componentes Pro lêem estes campos via um hook `useAuthMe()` que deriva `isPro = plano === "pro"` e `isAdmin = is_admin`.
 - **FR-C1 (P1):** Quando o utilizador é **anónimo** (sem sessão), `NoteEditor` e `SaveToCollection` mostram um CTA discreto ("Inicia sessão para guardar / anotar") em vez de devolver `null` silenciosamente. Link aponta para `/auth/login?next=/acordao/<id>`.
 - **FR-C2 (P1):** Quando o utilizador é **Free autenticado** (`plano == "free"`), mostra-se um CTA específico de upgrade ("Disponível no plano Pro — €2/mês"), com link para `/pro`.
 - **FR-C3 (P1):** O auto-save da nota dispara com **debounce de 1 s no `onChange`** (além do `onBlur` atual) e flush em `beforeunload`. O estado "A guardar / Guardado / Falhou" é visível ao utilizador.
