@@ -141,7 +141,74 @@ assert(/<p[^>]*>bb\) A quantia/.test(multiLetterHtml), "'bb) A quantia…' shoul
 assert(/<p[^>]*>cc\) A quantia/.test(multiLetterHtml), "'cc) A quantia…' should be its own <p>");
 assert(/<p[^>]*>zz\) A quantia final/.test(multiLetterHtml), "'zz) A quantia final.' should be its own <p>");
 
-// --- #6: "Acordam..." opening keeps italic styling
+// --- #6: degree markers (5.ª., 45.º) and single-letter (J.) absorb next line, no orphan <p>
+const orphanMarkersRaw = [
+  "Texto inicial completo.",
+  "",
+  "5.ª.",
+  "",
+  "Continuação relevante do raciocínio.",
+  "",
+  "45.º",
+  "",
+  "Outro parágrafo.",
+  "",
+  "J.",
+  "",
+  "Comentário final.",
+].join("\n");
+const orphanMarkersHtml = formatJuridicalText(orphanMarkersRaw);
+assert(
+  !/<p[^>]*>\s*5\.ª\.\s*<\/p>/.test(orphanMarkersHtml),
+  "'5.ª.' should not be a standalone <p>",
+);
+assert(
+  !/<p[^>]*>\s*45\.º\s*<\/p>/.test(orphanMarkersHtml),
+  "'45.º' should not be a standalone <p>",
+);
+assert(
+  !/<p[^>]*>\s*J\.\s*<\/p>/.test(orphanMarkersHtml),
+  "'J.' should not be a standalone <p>",
+);
+// And they should reappear glued to next content
+assert(
+  /5\.ª\.\s+Continuação/.test(orphanMarkersHtml),
+  "'5.ª.' should be glued with 'Continuação relevante…'",
+);
+assert(
+  /45\.º\s+Outro/.test(orphanMarkersHtml),
+  "'45.º' should be glued with 'Outro parágrafo.'",
+);
+assert(
+  /J\.\s+Comentário/.test(orphanMarkersHtml),
+  "'J.' should be glued with 'Comentário final.'",
+);
+
+// --- #7: labels "N. NOME:" followed by content glue into a single paragraph
+const labelsRaw = [
+  "Texto introdutório.",
+  "",
+  "27. BB:",
+  "arguida ouvida em audiência, prestou as declarações relevantes.",
+  "",
+  "28. CC:",
+  "outro arguido também ouvido na mesma sessão.",
+].join("\n");
+const labelsHtml = formatJuridicalText(labelsRaw);
+assert(
+  !/<p[^>]*>\s*27\. BB:\s*<\/p>/.test(labelsHtml),
+  "'27. BB:' should not be a standalone <p>",
+);
+assert(
+  /27\. BB:\s+arguida/.test(labelsHtml),
+  "'27. BB:' should be glued with 'arguida ouvida…'",
+);
+assert(
+  /28\. CC:\s+outro/.test(labelsHtml),
+  "'28. CC:' should be glued with 'outro arguido…'",
+);
+
+// --- #8: no regression — "Acordam..." opening keeps italic styling
 const acordamRaw = "Acordam na 6.ª Secção Cível do Supremo Tribunal de Justiça,\n\nI - Relatório";
 const acordamHtml = formatJuridicalText(acordamRaw);
 assert(/font-medium italic/.test(acordamHtml), "'Acordam...' opening should keep italic styling");
