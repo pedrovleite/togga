@@ -179,6 +179,11 @@ class PostgresPipeline:
             # vai para a tabela crawl_run_stats (Fase 4 do PRD).
             if outcome in self._counters:
                 self._counters[outcome] += 1
+            # Story 4.2: expor count de inserts_new no spider para o
+            # `_persist_cursor` decidir o `full_pass` na altura certa
+            # (antes da pipeline persistir crawl_run_stats).
+            if outcome == "inserts_new":
+                spider._run_inserts_count = getattr(spider, "_run_inserts_count", 0) + 1
             self._items_since_commit += 1
 
             if self._items_since_commit >= self.BATCH_SIZE:

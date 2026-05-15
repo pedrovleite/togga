@@ -8,6 +8,7 @@ import scrapy
 
 from parsers.acordao_parser import parse_acordao
 from parsers.index_parser import parse_index_page
+from togga_crawler.full_pass_logic import compute_full_pass_decision
 
 logger = logging.getLogger(__name__)
 
@@ -91,6 +92,10 @@ class BaseDGSISpider(scrapy.Spider):
         self._max_start_any_phase = 1
         self._index_pages_seen_continue = 0
         self._delta_pages_visited = 0
+        # Story 4.2: contador de inserts_new neste run, populado pela
+        # pipeline a cada item processado. Lido em _persist_cursor para
+        # decidir a sequência de zero_inserts consecutivos.
+        self._run_inserts_count = 0
         self._reached_end_of_index = False
 
     # ---------------- cursor persistence ----------------
@@ -171,16 +176,49 @@ class BaseDGSISpider(scrapy.Spider):
             return
         try:
             new_start = self._max_start_seen
+            inserts_this_run = getattr(self, "_run_inserts_count", 0)
+
+            # Story 4.2: full_pass DB-driven.
+            # Só conta para `consecutive_zero_inserts` se este run chegou
+            # ao fim do índice (last_start >= estimated_universe_size).
+            # Runs aborted (timeout, itemcount cap antes do fim) NÃO tocam
+            # o contador. `full_pass` só marca após 2 runs consecutivos.
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT consecutive_zero_inserts, estimated_universe_size,
+                           last_completed_full_pass_at
+                    FROM crawl_cursor WHERE tribunal = %s
+                    """,
+                    (self.tribunal,),
+                )
+                row = cur.fetchone()
+            prev_consecutive = row[0] if row and row[0] is not None else 0
+            universe_size = row[1] if row else None
+            had_full_pass = bool(row[2]) if row and row[2] else False
+
+            new_consecutive, should_mark_full_pass = compute_full_pass_decision(
+                new_start=new_start,
+                inserts_this_run=inserts_this_run,
+                prev_consecutive=prev_consecutive,
+                universe_size=universe_size,
+                had_full_pass=had_full_pass,
+                reached_end_hint=self._reached_end_of_index,
+            )
+            reached_end = self._reached_end_of_index or (
+                universe_size is not None and new_start >= universe_size
+            )
 
             sets = [
                 "last_start = %s",
+                "consecutive_zero_inserts = %s",
                 "updated_at = NOW()",
             ]
-            params = [new_start]
+            params = [new_start, new_consecutive]
 
             if finished:
                 sets.append("last_run_finished_at = NOW()")
-            if self._reached_end_of_index:
+            if should_mark_full_pass:
                 sets.append("last_completed_full_pass_at = NOW()")
 
             params.append(self.tribunal)
@@ -192,8 +230,10 @@ class BaseDGSISpider(scrapy.Spider):
             conn.commit()
             self._max_start_persisted = new_start
             logger.info(
-                "%s: cursor persisted (last_start=%d, full_pass=%s)",
-                self.tribunal, new_start, self._reached_end_of_index,
+                "%s: cursor persisted (last_start=%d, inserts=%d, "
+                "reached_end=%s, consecutive_zero=%d, marked_full_pass=%s)",
+                self.tribunal, new_start, inserts_this_run,
+                reached_end, new_consecutive, should_mark_full_pass,
             )
         except Exception as e:
             logger.warning("%s: cursor persist failed (%s)", self.tribunal, e)
