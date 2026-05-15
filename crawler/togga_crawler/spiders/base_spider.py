@@ -21,17 +21,26 @@ class BaseDGSISpider(scrapy.Spider):
         base_url: str       - base DGSI URL (e.g. "https://www.dgsi.pt/jstj.nsf")
         view_id: str        - DGSI view identifier for the index listing
 
-    Pagination cursor (Story 11.1):
-      The spider reads `crawl_cursor.last_start` for its tribunal at
-      startup and resumes pagination from there. While paginating, it
-      tracks the highest `Start` seen and persists it (every
-      PERSIST_EVERY_N_PAGES and on close) so the next run continues
-      forward instead of restarting from page 1. When the index runs
-      out (an index page returns no acordao links), `last_start` is
-      reset to 1 and `last_completed_full_pass_at` is stamped — the
-      next run picks up newly-published acórdãos.
+    Two-phase crawl (PRD backfill US-2.1/2.2/4.1):
 
-      Override with `-a start_from=N` for manual control.
+      A normal run emite duas streams paralelas:
+
+      1. **Phase delta** (sempre activa) — Start=1, até DEFAULT_DELTA_PAGES
+         páginas no topo. Apanha publicações novas que aparecem no DGSI em
+         posições baixas (índice ordenado por data desc). Não toca no cursor.
+
+      2. **Phase continue** (só se ainda há backfill) — Start=cursor.last_start,
+         continua o backfill incremental. Cursor avança e marca full_pass
+         quando atinge o fim. Após `last_completed_full_pass_at` ficar
+         preenchido, Phase continue desliga automaticamente — daí em
+         diante só corre Phase delta nocturna (US-4.1).
+
+      Overrides:
+        -a delta_pages=N      — só Phase delta de N páginas (não toca cursor).
+        -a mode=update        — alias para delta_pages=1.
+        -a start_from=N       — Phase continue arranca em N (em vez do cursor).
+        -a two_phase=false    — desliga Phase delta, força só continue.
+        -a force_backfill=true — ignora full_pass e força Phase continue.
     """
 
     tribunal: str = ""
@@ -45,9 +54,11 @@ class BaseDGSISpider(scrapy.Spider):
     }
 
     PERSIST_EVERY_N_PAGES = 5
+    DEFAULT_DELTA_PAGES = 10  # ~99 acórdãos/página → ~990 acórdãos no topo
 
     def __init__(self, *args, limit=None, mode=None, start_from=None,
-                 delta_pages=None, **kwargs):
+                 delta_pages=None, two_phase="true", force_backfill="false",
+                 **kwargs):
         super().__init__(*args, **kwargs)
         self.limit = int(limit) if limit else None
         self.mode = mode  # "update" = only first index page (alias for delta_pages=1)
@@ -55,21 +66,31 @@ class BaseDGSISpider(scrapy.Spider):
 
         self._start_from_override = int(start_from) if start_from else None
 
-        # delta_pages=N caps how many index pages this run will visit
-        # (1 page ≈ 99 acórdãos). Used for the daily/intra-day delta
-        # passes that just want the freshest acórdãos at the top of
-        # the index. None = unlimited (full backfill mode).
+        # delta_pages=N força modo "delta-only" (não toca o cursor).
+        # Usado pelo daily-update.py e por re-runs manuais focados no topo.
+        # Se definido, two_phase é ignorado — não há phase continue.
         if delta_pages is not None:
-            self._delta_pages = int(delta_pages)
+            self._delta_pages_override = int(delta_pages)
         elif mode == "update":
-            self._delta_pages = 1
+            self._delta_pages_override = 1
         else:
-            self._delta_pages = None
+            self._delta_pages_override = None
+
+        # Two-phase é default. False só para casos especiais (debug, etc.).
+        self._two_phase = str(two_phase).lower() != "false"
+        self._force_backfill = str(force_backfill).lower() == "true"
 
         self._initial_start = 1
+        # _max_start_seen é o max Start visto pela Phase continue
+        # apenas — é o que avança o cursor para a próxima run. A Phase
+        # delta vê sempre os mesmos números (1..delta_pages*99) e não
+        # deve mexer no progress do backfill.
         self._max_start_seen = 1
         self._max_start_persisted = 1
-        self._index_pages_seen = 0
+        # Para diagnóstico/log; rastreia ambas as fases.
+        self._max_start_any_phase = 1
+        self._index_pages_seen_continue = 0
+        self._delta_pages_visited = 0
         self._reached_end_of_index = False
 
     # ---------------- cursor persistence ----------------
@@ -84,24 +105,32 @@ class BaseDGSISpider(scrapy.Spider):
             logger.warning("crawl_cursor: cannot connect to DB (%s)", e)
             return None
 
-    def _read_cursor(self) -> int:
-        """Return the start offset to begin from. CLI override wins."""
+    def _read_cursor_full(self) -> dict:
+        """Read (last_start, last_completed_full_pass_at) e marca run_started.
+
+        Returns dict with keys:
+          last_start: int (default 1)
+          had_full_pass: bool
+        """
         if self._start_from_override is not None:
             logger.info("%s: cursor override start_from=%d",
                         self.tribunal, self._start_from_override)
-            return self._start_from_override
+            return {"last_start": self._start_from_override,
+                    "had_full_pass": False}
 
         conn = self._db_conn()
         if conn is None:
-            return 1
+            return {"last_start": 1, "had_full_pass": False}
         try:
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT last_start FROM crawl_cursor WHERE tribunal = %s",
+                    "SELECT last_start, last_completed_full_pass_at "
+                    "FROM crawl_cursor WHERE tribunal = %s",
                     (self.tribunal,),
                 )
                 row = cur.fetchone()
-                start = row[0] if row and row[0] and row[0] > 0 else 1
+                last_start = row[0] if row and row[0] and row[0] > 0 else 1
+                had_full_pass = bool(row and row[1]) if row else False
 
                 cur.execute(
                     """
@@ -110,25 +139,38 @@ class BaseDGSISpider(scrapy.Spider):
                     ON CONFLICT (tribunal) DO UPDATE
                     SET last_run_started_at = NOW(), updated_at = NOW()
                     """,
-                    (self.tribunal, start),
+                    (self.tribunal, last_start),
                 )
             conn.commit()
-            return start
+            return {"last_start": last_start, "had_full_pass": had_full_pass}
         except Exception as e:
-            logger.warning("crawl_cursor: read failed (%s) — defaulting to 1", e)
-            return 1
+            logger.warning(
+                "crawl_cursor: read failed (%s) — defaulting to 1", e
+            )
+            return {"last_start": 1, "had_full_pass": False}
         finally:
             conn.close()
 
     def _persist_cursor(self, *, finished=False):
-        """Write the current cursor state to the DB. No-op if no DB."""
+        """Persiste o estado do cursor da Phase continue.
+
+        PRD backfill US-2.1: deixa de resetar para 1 após full_pass.
+        Em vez disso preserva `_max_start_seen` (que reflecte o fim do
+        índice visitado pela Phase continue). O sinal `full_pass` é
+        registado em `last_completed_full_pass_at` e a Phase delta
+        encarrega-se de apanhar publicações novas no topo a partir
+        daí — não precisamos resetar.
+        """
+        # Só persiste se houve actividade de Phase continue. Modo
+        # delta-only explícito (delta_pages_override) não toca cursor.
+        if self._delta_pages_override is not None:
+            return
+
         conn = self._db_conn()
         if conn is None:
             return
         try:
-            # If we hit the end of the index, reset to 1 so the next
-            # run picks up newly-published acórdãos at the top.
-            new_start = 1 if self._reached_end_of_index else self._max_start_seen
+            new_start = self._max_start_seen
 
             sets = [
                 "last_start = %s",
@@ -160,45 +202,100 @@ class BaseDGSISpider(scrapy.Spider):
 
     def closed(self, reason):
         """Scrapy hook called once the spider is done — final cursor flush.
-        Skipped in delta mode (cursor is for backfill only).
+        Skipped in delta-only override mode (cursor é só para backfill).
         """
-        if self._delta_pages is None:
+        if self._delta_pages_override is None:
             self._persist_cursor(finished=True)
-        logger.info("%s spider closed (reason=%s, max_start_seen=%d, delta=%s)",
-                    self.tribunal, reason, self._max_start_seen,
-                    self._delta_pages is not None)
+        logger.info(
+            "%s spider closed (reason=%s, max_start_seen=%d, "
+            "max_any_phase=%d, delta_pages_visited=%d, "
+            "delta_only=%s, two_phase=%s)",
+            self.tribunal, reason, self._max_start_seen,
+            self._max_start_any_phase, self._delta_pages_visited,
+            self._delta_pages_override is not None, self._two_phase,
+        )
 
     # ---------------- crawling ----------------
 
     def start_requests(self):
         """Begin crawling.
 
-        - Backfill mode (delta_pages is None): resume from crawl_cursor.
-        - Delta mode (delta_pages=N): always start at Start=1 (top of index =
-          freshest acórdãos) and don't touch the cursor — delta runs are
-          orthogonal to the long-running backfill cursor.
+        Modos:
+        - `delta_pages=N` (CLI): só Phase delta de N páginas, sem
+          tocar cursor.
+        - Two-phase (default): emite Phase delta (Start=1) +
+          opcionalmente Phase continue (Start=last_start). Phase
+          continue só corre se ainda não houve full_pass (ou
+          force_backfill=true).
+        - `two_phase=false`: só Phase continue (debug/manual).
         """
-        if self._delta_pages is not None:
+        # --- Modo delta-only explícito (compat retro) ---
+        if self._delta_pages_override is not None:
             self._initial_start = 1
-            logger.info("%s: delta run — fetching %d index page(s) from Start=1",
-                        self.tribunal, self._delta_pages)
-        else:
-            self._initial_start = (
-                self._start_from_override
-                if self._start_from_override is not None
-                else self._read_cursor()
+            self._max_start_seen = 1
+            self._max_start_any_phase = 1
+            logger.info(
+                "%s: delta-only run — Start=1, cap %d page(s)",
+                self.tribunal, self._delta_pages_override,
             )
-            logger.info("%s: backfill run — starting at Start=%d",
-                        self.tribunal, self._initial_start)
+            url = f"{self.base_url}?OpenDatabase&Start=1"
+            yield scrapy.Request(
+                url,
+                callback=self.parse_index,
+                meta={"phase": "delta_only"},
+                dont_filter=True,
+            )
+            return
 
-        self._max_start_seen = self._initial_start
-        self._max_start_persisted = self._initial_start
+        # --- Modo normal (two-phase) ---
+        cursor_info = self._read_cursor_full()
+        last_start = cursor_info["last_start"]
+        had_full_pass = cursor_info["had_full_pass"]
 
-        url = f"{self.base_url}?OpenDatabase&Start={self._initial_start}"
-        yield scrapy.Request(url, callback=self.parse_index, dont_filter=True)
+        # Phase continue só corre se ainda há backfill por fazer.
+        # Critério: ainda não houve full_pass, ou force_backfill=true.
+        run_continue = (not had_full_pass) or self._force_backfill
+
+        self._initial_start = last_start
+        self._max_start_seen = last_start
+        self._max_start_any_phase = max(1, last_start)
+
+        # Phase delta (sempre activa em modo two-phase).
+        if self._two_phase:
+            logger.info(
+                "%s: phase delta — Start=1, cap %d page(s)",
+                self.tribunal, self.DEFAULT_DELTA_PAGES,
+            )
+            yield scrapy.Request(
+                f"{self.base_url}?OpenDatabase&Start=1",
+                callback=self.parse_index,
+                meta={"phase": "delta"},
+                dont_filter=True,
+            )
+
+        # Phase continue (só se há backfill por fazer ou se two_phase
+        # está desligado — único request neste caso).
+        if run_continue:
+            phase = "continue" if self._two_phase else "continue_only"
+            logger.info(
+                "%s: phase %s — Start=%d (cursor)",
+                self.tribunal, phase, last_start,
+            )
+            yield scrapy.Request(
+                f"{self.base_url}?OpenDatabase&Start={last_start}",
+                callback=self.parse_index,
+                meta={"phase": phase},
+                dont_filter=True,
+            )
+        else:
+            logger.info(
+                "%s: full_pass=%s, force_backfill=%s — skipping phase continue",
+                self.tribunal, had_full_pass, self._force_backfill,
+            )
 
     def parse_index(self, response):
         """Parse the index page: extract acordao links and follow pagination."""
+        phase = response.meta.get("phase", "delta")
         links = parse_index_page(response)
 
         # Track current Start to know how far we've paginated.
@@ -206,18 +303,24 @@ class BaseDGSISpider(scrapy.Spider):
         m = re.search(r"Start=(\d+)", response.url)
         if m:
             current_start = int(m.group(1))
-        if current_start > self._max_start_seen:
-            self._max_start_seen = current_start
 
-        # Empty index page → end of pagination. Mark for reset.
-        # In delta mode we don't persist (cursor stays untouched).
+        # Só Phase continue avança o cursor — Phase delta vê sempre o
+        # topo e não é representativa do progresso do backfill.
+        if phase in ("continue", "continue_only"):
+            if current_start > self._max_start_seen:
+                self._max_start_seen = current_start
+        if current_start > self._max_start_any_phase:
+            self._max_start_any_phase = current_start
+
+        # Empty index page → fim da paginação. Só relevante para Phase
+        # continue (Phase delta termina por cap, não por fim de índice).
         if not links:
             logger.info(
-                "%s: index page at Start=%d returned no acordao links — end of index.",
-                self.tribunal, current_start,
+                "%s: index page at Start=%d (phase=%s) returned no acordao links.",
+                self.tribunal, current_start, phase,
             )
-            self._reached_end_of_index = True
-            if self._delta_pages is None:
+            if phase in ("continue", "continue_only"):
+                self._reached_end_of_index = True
                 self._persist_cursor()
             return
 
@@ -235,15 +338,22 @@ class BaseDGSISpider(scrapy.Spider):
                 full_url, callback=self.parse_acordao, dont_filter=False
             )
 
-        self._index_pages_seen += 1
-        if self._delta_pages is None and self._index_pages_seen % self.PERSIST_EVERY_N_PAGES == 0:
-            self._persist_cursor()
-
-        # Delta cap: stop paginating after N pages.
-        if self._delta_pages is not None and self._index_pages_seen >= self._delta_pages:
-            logger.info("%s: delta cap reached (%d page(s)) — stopping pagination.",
-                        self.tribunal, self._delta_pages)
-            return
+        # Cap por fase
+        if phase in ("delta", "delta_only"):
+            self._delta_pages_visited += 1
+            cap = (self._delta_pages_override
+                   if phase == "delta_only"
+                   else self.DEFAULT_DELTA_PAGES)
+            if self._delta_pages_visited >= cap:
+                logger.info(
+                    "%s: phase %s cap reached (%d page(s)) — stopping pagination.",
+                    self.tribunal, phase, cap,
+                )
+                return
+        else:
+            self._index_pages_seen_continue += 1
+            if (self._index_pages_seen_continue % self.PERSIST_EVERY_N_PAGES) == 0:
+                self._persist_cursor()
 
         if self.limit and self._count >= self.limit:
             return
@@ -267,7 +377,10 @@ class BaseDGSISpider(scrapy.Spider):
         if best_href:
             next_url = urljoin(response.url, best_href)
             yield scrapy.Request(
-                next_url, callback=self.parse_index, dont_filter=True
+                next_url,
+                callback=self.parse_index,
+                meta={"phase": phase},
+                dont_filter=True,
             )
             return
 
@@ -275,11 +388,11 @@ class BaseDGSISpider(scrapy.Spider):
         # Story 12.2: TC/TCON/TRL hit this branch and previously fell
         # through without marking full_pass.
         logger.info(
-            "%s: index page at Start=%d has no further pagination — end of index.",
-            self.tribunal, current_start,
+            "%s: index page at Start=%d (phase=%s) has no further pagination — end of index.",
+            self.tribunal, current_start, phase,
         )
-        self._reached_end_of_index = True
-        if self._delta_pages is None:
+        if phase in ("continue", "continue_only"):
+            self._reached_end_of_index = True
             self._persist_cursor()
 
     @staticmethod
