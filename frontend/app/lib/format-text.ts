@@ -265,6 +265,95 @@ function mergeOrphanParagraphs(text: string): string {
   return merged.join("\n\n");
 }
 
+const MAX_PARAGRAPH_CHARS = 1500;
+
+/**
+ * Find sentence-boundary indices in `text` that are safe to split on.
+ *
+ * Walks the string in a single pass, tracking quoted regions («…» and "…")
+ * so we never break in the middle of a citation. A boundary is recorded
+ * when a terminal punctuation (`. ! ?`) is followed by whitespace and an
+ * uppercase letter that begins the next sentence.
+ *
+ * Returns the indices of *next-sentence starts* (i.e. the slice point).
+ * O(n), no backtracking — ReDoS-safe even for adversarial 200KB input.
+ */
+function findSafeSentenceBoundaries(text: string): number[] {
+  const result: number[] = [];
+  let quoteDepth = 0;
+  let inStraightQuote = false;
+
+  for (let i = 0; i < text.length - 2; i++) {
+    const ch = text[i];
+
+    if (ch === "«") {
+      quoteDepth++;
+      continue;
+    }
+    if (ch === "»") {
+      quoteDepth = Math.max(0, quoteDepth - 1);
+      continue;
+    }
+    if (ch === '"') {
+      inStraightQuote = !inStraightQuote;
+      continue;
+    }
+
+    if (quoteDepth > 0 || inStraightQuote) continue;
+    if (ch !== "." && ch !== "!" && ch !== "?") continue;
+
+    // Allow trailing closing quotes (e.g. `."` `.»`) before the whitespace.
+    let j = i + 1;
+    while (j < text.length && (text[j] === "»" || text[j] === '"')) j++;
+
+    let sawSpace = false;
+    while (j < text.length && /\s/.test(text[j])) {
+      sawSpace = true;
+      j++;
+    }
+    if (!sawSpace || j >= text.length) continue;
+
+    if (/[A-ZÁÀÂÃÉÊÍÓÔÕÚÇ]/.test(text[j])) {
+      result.push(j);
+    }
+  }
+  return result;
+}
+
+/**
+ * Split any paragraph longer than MAX_PARAGRAPH_CHARS at the next available
+ * safe sentence boundary, building chunks that hover near the cap. Paragraphs
+ * dominated by a single citation (no safe boundaries) are kept intact.
+ */
+function splitLongParagraphs(text: string): string {
+  const paragraphs = text.split(/\n\n+/);
+  const out: string[] = [];
+
+  for (const para of paragraphs) {
+    if (para.length <= MAX_PARAGRAPH_CHARS) {
+      out.push(para);
+      continue;
+    }
+
+    const boundaries = findSafeSentenceBoundaries(para);
+    if (boundaries.length === 0) {
+      out.push(para);
+      continue;
+    }
+
+    let start = 0;
+    for (const b of boundaries) {
+      if (b - start >= MAX_PARAGRAPH_CHARS) {
+        out.push(para.slice(start, b).trim());
+        start = b;
+      }
+    }
+    out.push(para.slice(start).trim());
+  }
+
+  return out.join("\n\n");
+}
+
 /**
  * Decide whether a paragraph-sized line should render as <h3>.
  *
@@ -311,6 +400,7 @@ export function formatJuridicalText(raw: string | null | undefined): string {
   text = inferParagraphBreaks(text);
   text = collapseWhitespace(text);
   text = mergeOrphanParagraphs(text);
+  text = splitLongParagraphs(text);
 
   const paragraphs = text.split(/\n\n+/);
   const htmlParts: string[] = [];
