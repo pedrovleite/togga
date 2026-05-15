@@ -138,7 +138,7 @@ Tornar a página de acórdão a montra de qualidade do Togga: textos legíveis e
 - **NFR-4 (Mobile usability):** zero overflows horizontais em iPhone SE (375 px), iPhone 13 (390 px) e Pixel 5 (393 px); touch targets ≥ 44×44 px.
 - **NFR-5 (Compatibilidade):** mudanças não regredem rendering dos 5 acórdãos de referência (251818 TC, 251380 TRP, 245273 STJ, 245268 STJ, 6496 TRC).
 - **NFR-6 (Cobertura de testes):** `format-text.test.ts` cresce com ≥ 4 novos casos cobrindo FR-F1 a FR-F4; suite continua a correr em `node --experimental-strip-types` em < 5 s.
-- **NFR-7 (Bundle):** delta de JavaScript carregado pela página `/acordao/[id]` ≤ +5 KB gzip (não pode duplicar o bundle só para isto).
+- **NFR-7 (Bundle):** delta de JavaScript carregado pela página `/acordao/[id]` ≤ **+12 KB gzip** (revisto na ADR-001 — ver `adr-001-overlay-lib.md`. Valor original ≤ +5 KB era um placeholder; o spike empírico mostrou Radix Dialog ≈ +10.2 KB gzip e o trade-off vs a11y manual foi explicitamente aceite). Em caso de adição de novas Radix primitives, re-medir antes de exceder +20 KB agregado.
 
 ---
 
