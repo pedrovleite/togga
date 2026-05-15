@@ -28,11 +28,11 @@ export function CitacoesCruzadas({ acordaoId }: { acordaoId: string }) {
   if (loading || citacoes.length === 0) return null;
 
   return (
-    <section className="mt-8">
-      <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-neutral-400">
-        <span className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
+    <section className="mt-8" aria-labelledby="heading-citacoes-cruzadas">
+      <h2 id="heading-citacoes-cruzadas" className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-neutral-500">
+        <span aria-hidden="true" className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
         Jurisprudência citada ({citacoes.length})
-        <span className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
+        <span aria-hidden="true" className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
       </h2>
       <div className="mt-4 space-y-2">
         {citacoes.map((c) => (
@@ -46,7 +46,7 @@ export function CitacoesCruzadas({ acordaoId }: { acordaoId: string }) {
               </span>
               <Link
                 href={`/acordao/${c.id}`}
-                className="text-sm font-medium text-foreground hover:underline"
+                className="rounded text-sm font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 dark:focus-visible:ring-white"
               >
                 {c.processo}
               </Link>
