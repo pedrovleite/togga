@@ -76,7 +76,7 @@ export default async function AcordaoPage({
   const textoHtml = formatJuridicalText(acordao.texto_integral);
 
   return (
-    <main id="main-content" className="mx-auto max-w-3xl px-4 py-8">
+    <div className="mx-auto max-w-3xl px-4 py-8">
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
@@ -272,6 +272,6 @@ export default async function AcordaoPage({
           }),
         }}
       />
-    </main>
+    </div>
   );
 }
