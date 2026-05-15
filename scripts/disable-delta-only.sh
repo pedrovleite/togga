@@ -28,8 +28,16 @@ fi
 
 cd "$REPO"
 
-# Remover linha antiga (se existir) e adicionar `=0`. Garante idempotência
-# mesmo que o admin tenha corrido enable/disable várias vezes.
+# Early-exit se já está no estado pretendido — evita restart desnecessário
+# do api que cortaria as sessions web por uns segundos.
+if grep -q "^DELTA_ONLY_ENABLED=0\b" "$ENV_FILE"; then
+    echo "ℹ️  Delta-only já estava desactivado (.env tem DELTA_ONLY_ENABLED=0)."
+    echo "    Para confirmar que o container está coerente, verifica:"
+    echo "    curl -s -H \"Cookie: …\" https://togga.pt/admin/crawler-status | jq .delta_only_enabled"
+    exit 0
+fi
+
+# Substituir a linha (se existir) ou adicionar `=0` no fim.
 if grep -q "^DELTA_ONLY_ENABLED=" "$ENV_FILE"; then
     sed -i 's/^DELTA_ONLY_ENABLED=.*/DELTA_ONLY_ENABLED=0/' "$ENV_FILE"
 else
@@ -39,9 +47,12 @@ fi
 echo "→ .env updated: DELTA_ONLY_ENABLED=0"
 grep "^DELTA_ONLY_ENABLED=" "$ENV_FILE"
 
+# `--force-recreate` garante que a env interpolada (=0) entra no container
+# mesmo que o compose não detecte diff na config. Sem isto, há cenários
+# em que o api fica com a env antiga (=1) até reboot do host.
 echo
-echo "→ restarting api (frontend não usa a flag, fica)"
-docker compose -f docker-compose.prod.yml up -d api
+echo "→ restarting api (force-recreate para apanhar a env nova)"
+docker compose -f docker-compose.prod.yml up -d --force-recreate api
 
 echo
 echo "✅ Delta-only desactivado. Spiders voltam a backfill clássico no próximo cron tick."

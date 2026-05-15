@@ -21,18 +21,21 @@ fi
 
 cd "$REPO"
 
-if grep -q "^DELTA_ONLY_ENABLED=" "$ENV_FILE"; then
-    sed -i 's/^DELTA_ONLY_ENABLED=.*/DELTA_ONLY_ENABLED=1/' "$ENV_FILE"
-else
-    echo "DELTA_ONLY_ENABLED=1" >> "$ENV_FILE"
+# Early-exit se já está no estado pretendido — default unset OU `=1`.
+if ! grep -q "^DELTA_ONLY_ENABLED=0\b" "$ENV_FILE"; then
+    echo "ℹ️  Delta-only já estava activado (.env não tem DELTA_ONLY_ENABLED=0)."
+    exit 0
 fi
+
+# Aqui sabemos que está `=0`. Substituir por `=1`.
+sed -i 's/^DELTA_ONLY_ENABLED=.*/DELTA_ONLY_ENABLED=1/' "$ENV_FILE"
 
 echo "→ .env updated: DELTA_ONLY_ENABLED=1"
 grep "^DELTA_ONLY_ENABLED=" "$ENV_FILE"
 
 echo
-echo "→ restarting api"
-docker compose -f docker-compose.prod.yml up -d api
+echo "→ restarting api (force-recreate para apanhar a env nova)"
+docker compose -f docker-compose.prod.yml up -d --force-recreate api
 
 echo
 echo "✅ Delta-only reactivado. Spiders voltam a delta no próximo cron tick."
