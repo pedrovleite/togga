@@ -208,7 +208,37 @@ assert(
   "'28. CC:' should be glued with 'outro arguido…'",
 );
 
-// --- #8: no regression — "Acordam..." opening keeps italic styling
+// --- #8: long paragraphs (> 1500 chars) get split at sentence boundaries
+{
+  const sentence = "Considerando o que se expôs no requerimento da fiscalização preventiva do Decreto da Assembleia da República, verifica-se que o Acórdão acolheu a preocupação ai expressa, ideia comum à doutrina e jurisprudência sobre o tema. "; // ~220 chars
+  const mega = (sentence.repeat(8) + "Pelo exposto, decide o Tribunal. " + sentence.repeat(8)).trim();
+  // ~3500 chars with sentence boundaries every ~220 chars
+  const megaHtml = formatJuridicalText(mega);
+  const ps = megaHtml.match(/<p[^>]*>[^<]*<\/p>/g) ?? [];
+  assert(ps.length >= 2, `mega paragraph should split into >=2 <p>, got ${ps.length}`);
+  const longest = Math.max(...ps.map((p) => (p.match(/>([^<]+)</)?.[1] ?? "").length));
+  assert(longest <= 1700, `no <p> should much exceed 1500 chars, longest=${longest}`);
+}
+
+// --- #9: content inside «...» does NOT get split mid-quote
+{
+  const insideQuote = "Texto curto antes. «Início da citação. Frase dentro da citação. Outra frase dentro. Mais uma frase ainda. Conclusão da citação.» Texto depois.";
+  // Pad to >1500 chars by repeating to force the "long paragraph" branch
+  const padded = insideQuote + " " + "Frase extra fora da citação. ".repeat(60);
+  const html = formatJuridicalText(padded);
+  // The quoted region should remain intact in whichever paragraph contains it
+  assert(/«Início da citação\. Frase dentro da citação\. Outra frase dentro\. Mais uma frase ainda\. Conclusão da citação\.»/.test(html), "quoted region not split mid-quote");
+}
+
+// --- #10: short paragraphs are not split
+{
+  const shortRaw = "Frase um. Frase dois. Frase três.";
+  const html = formatJuridicalText(shortRaw);
+  const ps = html.match(/<p[^>]*>/g) ?? [];
+  assert(ps.length === 1, `short text (3 sentences in 1 paragraph) stays as 1 <p>, got ${ps.length}`);
+}
+
+// --- #11: no regression — "Acordam..." opening keeps italic styling
 const acordamRaw = "Acordam na 6.ª Secção Cível do Supremo Tribunal de Justiça,\n\nI - Relatório";
 const acordamHtml = formatJuridicalText(acordamRaw);
 assert(/font-medium italic/.test(acordamHtml), "'Acordam...' opening should keep italic styling");
