@@ -92,7 +92,7 @@ export default async function AcordaoPage({
             </h1>
           </div>
           {acordao.relator && (
-            <p className="mt-1.5 text-sm text-neutral-500">
+            <p className="mt-1.5 text-sm text-neutral-500 dark:text-neutral-400">
               Relator: {acordao.relator}
               {acordao.data_sessao && (
                 <span>
@@ -164,7 +164,7 @@ export default async function AcordaoPage({
       {/* Sumário */}
       {acordao.sumario && (
         <section className="mt-8" aria-labelledby="heading-sumario">
-          <h2 id="heading-sumario" className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-neutral-500">
+          <h2 id="heading-sumario" className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
             <span aria-hidden="true" className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
             Sumário
             <span aria-hidden="true" className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
@@ -179,7 +179,7 @@ export default async function AcordaoPage({
       {/* Texto Integral */}
       {acordao.tem_texto_integral && textoHtml ? (
         <section className="mt-10 lg:-mx-20" aria-labelledby="heading-texto-integral">
-          <h2 id="heading-texto-integral" className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-neutral-500">
+          <h2 id="heading-texto-integral" className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
             <span aria-hidden="true" className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
             Texto Integral
             <span aria-hidden="true" className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
@@ -228,7 +228,7 @@ export default async function AcordaoPage({
       {/* Legislação */}
       {acordao.legislacao_nacional && (
         <section className="mt-8" aria-labelledby="heading-legislacao">
-          <h2 id="heading-legislacao" className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-neutral-500">
+          <h2 id="heading-legislacao" className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
             <span aria-hidden="true" className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
             Legislação Nacional
             <span aria-hidden="true" className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
@@ -240,7 +240,7 @@ export default async function AcordaoPage({
       {/* Jurisprudência */}
       {acordao.jurisprudencia_nacional && (
         <section className="mt-6" aria-labelledby="heading-jurisprudencia">
-          <h2 id="heading-jurisprudencia" className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-neutral-500">
+          <h2 id="heading-jurisprudencia" className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
             <span aria-hidden="true" className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
             Jurisprudência Nacional
             <span aria-hidden="true" className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
