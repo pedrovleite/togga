@@ -8,6 +8,7 @@ import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, EmailStr
 
+from crawler_efficiency import compute_efficiency_metrics
 from dependencies import get_db, get_meili, require_admin
 from services.auth_service import hash_password
 
@@ -343,6 +344,12 @@ class TribunalStatus(BaseModel):
     # mexer no `DELTA_ONLY_ENABLED` env.
     mode: str = "backfill"
     cursor_start: int | None = None  # onde a próxima run começa (depende do mode)
+    # Story 3.1: trabalho útil (inserts_new + updates_changed) /
+    # scraped, agregado por dia. `pct_util_7d` é a média ponderada
+    # dos últimos 7 dias (None se não houve runs). `sparkline_14d`
+    # tem 14 entradas (oldest first), `None` para dias sem runs.
+    pct_util_7d: float | None = None
+    sparkline_14d: list[float | None] = []
 
 
 class CrawlerStatus(BaseModel):
@@ -467,6 +474,29 @@ async def crawler_status(
             "finish_reason": r["finish_reason"],
         }
 
+    # Story 3.1: pct_util por (tribunal, dia) dos últimos 14 dias, vem
+    # da MV `mv_crawler_efficiency` (refrescada a cada 5min). Constrói
+    # sparkline + média ponderada 7d. Se a MV ainda não foi refrescada,
+    # `efficiency_rows` será vazia — campos ficam None/[] sem rebentar.
+    today = datetime.utcnow().date()
+    day_range_14 = [today - timedelta(days=i) for i in range(13, -1, -1)]
+    try:
+        eff_rows = await db.fetch(
+            """
+            SELECT tribunal, day, inserts_new, updates_changed,
+                   updates_noop, skipped, pct_util, scraped
+            FROM mv_crawler_efficiency
+            WHERE day >= CURRENT_DATE - INTERVAL '14 days'
+            """,
+        )
+    except asyncpg.PostgresError:
+        # MV ainda não criada (deploy intermédio entre migration e
+        # primeiro refresh) — degrade graceful.
+        eff_rows = []
+    eff_by_tribunal: dict[str, dict] = {}
+    for er in eff_rows:
+        eff_by_tribunal.setdefault(er["tribunal"], {})[er["day"]] = er
+
     # PRD backfill-efficiency Story 1.3 — mode é derivado a cada read.
     # Lê env DELTA_ONLY_ENABLED para reflectir kill-switch sem reiniciar.
     delta_enabled = os.environ.get("DELTA_ONLY_ENABLED", "1").strip() != "0"
@@ -518,6 +548,11 @@ async def crawler_status(
             mode = "backfill"
             cursor_start = last_start
 
+        # Story 3.1: sparkline 14d + média ponderada 7d via função pura.
+        sparkline_14d, pct_util_7d = compute_efficiency_metrics(
+            eff_by_tribunal.get(r["tribunal"], {}), today
+        )
+
         tribunais.append(TribunalStatus(
             tribunal=r["tribunal"],
             db_count=db_count,
@@ -533,6 +568,8 @@ async def crawler_status(
             last_run_stats=last_run,
             mode=mode,
             cursor_start=cursor_start,
+            pct_util_7d=pct_util_7d,
+            sparkline_14d=sparkline_14d,
         ))
         total_db += db_count
         total_index += idx_est

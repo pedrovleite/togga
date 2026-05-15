@@ -1,0 +1,18 @@
+# /etc/cron.d/togga-mv-efficiency-refresh
+#
+# Story 3.1 do PRD backfill-efficiency. Refresh da materialized view
+# `mv_crawler_efficiency` a cada 5min para alimentar o /admin/crawler.
+#
+# `REFRESH MATERIALIZED VIEW CONCURRENTLY` precisa do unique index criado
+# na migration 014. Não bloqueia queries em curso.
+#
+# Instalação:
+#   sudo cp scripts/cron.d/togga-mv-efficiency-refresh /etc/cron.d/
+#   sudo chmod 644 /etc/cron.d/togga-mv-efficiency-refresh
+#
+# Custo: ~50ms por refresh (330 rows, agg simples). Negligível.
+
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+*/5 * * * * root /opt/togga/scripts/refresh-mv-efficiency.sh >> /var/log/togga-mv-efficiency.log 2>&1
