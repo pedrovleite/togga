@@ -1,0 +1,142 @@
+#!/bin/bash
+# Worker do TC backfill (PRD backfill-efficiency Epic 2).
+#
+# Processa jobs em `tc_backfill_jobs` com status='queued'. Apenas 1 job
+# de cada vez (lock partial unique index garante na DB; lock OS adicional
+# para evitar 2 workers simultâneos no mesmo host).
+#
+# Disparado:
+#   - via cron `togga-tc-backfill` a cada 5 min
+#   - manualmente: `sudo /opt/togga/scripts/tc-backfill-worker.sh`
+#
+# Fluxo:
+#   1. SELECT FOR UPDATE SKIP LOCKED do próximo `queued`.
+#   2. UPDATE status='running' + started_at + subprocess_pid.
+#   3. docker compose run --rm crawler scrapy crawl tc_official \
+#        -a year_min=X -a year_max=Y
+#   4. UPDATE status='completed'/'failed' + finished_at + last_processed_year.
+#   5. Se completed: dispara `tc_backfill_descritores --since-job-id`
+#      (Story 2.3, próximo PR).
+
+set -e
+
+LOG_DIR="${TOGGA_LOG_DIR:-/var/log/togga}"
+mkdir -p "$LOG_DIR"
+LOG_FILE="$LOG_DIR/tc-backfill-worker-$(date +%Y-%m-%d).log"
+
+log() { echo "$(date +'%Y-%m-%d %H:%M:%S') $@" | tee -a "$LOG_FILE"; }
+
+LOCK="/var/lock/togga-tc-backfill-worker.lock"
+exec 9>"$LOCK"
+if ! flock -n 9; then
+    # Outro worker em execução — sair em silêncio (cron volta a tentar).
+    exit 0
+fi
+
+cd /opt/togga
+
+# psql helper — corre dentro do container db.
+psql_q() {
+    docker compose -f docker-compose.prod.yml exec -T db \
+        psql -U postgres -d togga -t -A -F'|' -c "$1"
+}
+
+# 1. Apanha o próximo job queued (atómico via UPDATE...RETURNING).
+JOB=$(psql_q "
+    UPDATE tc_backfill_jobs
+    SET status = 'running',
+        started_at = NOW(),
+        subprocess_pid = $$,
+        updated_at = NOW()
+    WHERE job_id = (
+        SELECT job_id FROM tc_backfill_jobs
+        WHERE status = 'queued'
+        ORDER BY created_at
+        FOR UPDATE SKIP LOCKED
+        LIMIT 1
+    )
+    RETURNING job_id, year_min, year_max, last_processed_year;
+")
+
+if [ -z "$JOB" ]; then
+    # Nada para fazer. Silent exit.
+    exit 0
+fi
+
+JOB_ID=$(echo "$JOB" | cut -d'|' -f1)
+YEAR_MIN=$(echo "$JOB" | cut -d'|' -f2)
+YEAR_MAX=$(echo "$JOB" | cut -d'|' -f3)
+RESUME_FROM=$(echo "$JOB" | cut -d'|' -f4)
+
+# Resume: se há last_processed_year, retomar a partir de last+1.
+if [ -n "$RESUME_FROM" ] && [ "$RESUME_FROM" != "" ]; then
+    EFFECTIVE_MIN=$((RESUME_FROM + 1))
+    if [ "$EFFECTIVE_MIN" -gt "$YEAR_MAX" ]; then
+        log "job $JOB_ID: resume above year_max — marking completed"
+        psql_q "UPDATE tc_backfill_jobs
+                SET status='completed', finished_at=NOW(), updated_at=NOW()
+                WHERE job_id='$JOB_ID';"
+        exit 0
+    fi
+    log "job $JOB_ID: resuming from year $EFFECTIVE_MIN (last_processed=$RESUME_FROM)"
+else
+    EFFECTIVE_MIN=$YEAR_MIN
+fi
+
+log "=== job $JOB_ID: tc_official year_min=$EFFECTIVE_MIN year_max=$YEAR_MAX ==="
+
+START=$(date +%s)
+EXIT_CODE=0
+
+# 2. Lançar o crawler. Captura output para o log e para detectar
+#    item_scraped_count. Não usa stdin.
+SPIDER_OUTPUT=$(docker compose -f docker-compose.prod.yml --profile crawl run --rm \
+    crawler scrapy crawl tc_official \
+    -a year_min=$EFFECTIVE_MIN -a year_max=$YEAR_MAX 2>&1) || EXIT_CODE=$?
+
+echo "$SPIDER_OUTPUT" >> "$LOG_FILE"
+
+ELAPSED=$(( $(date +%s) - START ))
+log "job $JOB_ID: spider exit=$EXIT_CODE elapsed=${ELAPSED}s"
+
+# Extract item_scraped_count / inserts_new do output do spider.
+ITEMS_SCRAPED=$(echo "$SPIDER_OUTPUT" | grep -oE "'item_scraped_count': [0-9]+" | tail -1 | grep -oE '[0-9]+' || echo "0")
+INSERTS_NEW=$(echo "$SPIDER_OUTPUT" | grep -oE "togga/inserts_new: [0-9]+" | tail -1 | grep -oE '[0-9]+' || echo "0")
+ITEMS_SCRAPED="${ITEMS_SCRAPED:-0}"
+INSERTS_NEW="${INSERTS_NEW:-0}"
+
+# 3. Update final state.
+if [ "$EXIT_CODE" -eq 0 ]; then
+    psql_q "UPDATE tc_backfill_jobs
+            SET status='completed',
+                finished_at=NOW(),
+                last_processed_year=$YEAR_MAX,
+                items_scraped=$ITEMS_SCRAPED,
+                inserts_new=$INSERTS_NEW,
+                updated_at=NOW()
+            WHERE job_id='$JOB_ID';"
+    log "job $JOB_ID: COMPLETED items=$ITEMS_SCRAPED inserts_new=$INSERTS_NEW"
+else
+    # Failed — preserva last_processed_year (worker estima como último ano
+    # processado com sucesso; aproximação: EFFECTIVE_MIN-1 se nada saiu,
+    # ou estimativa baseada em items_scraped).
+    ESTIMATED_LAST=$((EFFECTIVE_MIN - 1))
+    psql_q "UPDATE tc_backfill_jobs
+            SET status='failed',
+                finished_at=NOW(),
+                last_processed_year=COALESCE(last_processed_year, $ESTIMATED_LAST),
+                items_scraped=GREATEST(items_scraped, $ITEMS_SCRAPED),
+                inserts_new=GREATEST(inserts_new, $INSERTS_NEW),
+                errors=errors || jsonb_build_array(jsonb_build_object(
+                    'at', NOW()::text,
+                    'exit_code', $EXIT_CODE,
+                    'effective_min', $EFFECTIVE_MIN,
+                    'year_max', $YEAR_MAX
+                )),
+                updated_at=NOW()
+            WHERE job_id='$JOB_ID';"
+    log "job $JOB_ID: FAILED exit=$EXIT_CODE last_year=$ESTIMATED_LAST"
+fi
+
+# Rotação 90 dias.
+find "$LOG_DIR" -name 'tc-backfill-worker-*.log' -mtime +90 -delete 2>/dev/null || true

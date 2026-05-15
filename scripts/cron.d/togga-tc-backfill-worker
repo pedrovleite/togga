@@ -1,0 +1,18 @@
+# /etc/cron.d/togga-tc-backfill-worker
+#
+# Story 2.1/2.2 do PRD backfill-efficiency. Worker que processa jobs
+# `tc_backfill_jobs` em estado `queued`, lança scrapy crawl tc_official.
+#
+# Instalação:
+#   sudo cp scripts/cron.d/togga-tc-backfill-worker /etc/cron.d/
+#   sudo chmod 644 /etc/cron.d/togga-tc-backfill-worker
+#
+# Worker é idempotente — múltiplas invocações concurrentes são
+# serializadas via flock + UPDATE FOR UPDATE SKIP LOCKED.
+
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# A cada 5 minutos. Adequado para um backfill que demora ~3h —
+# 5 min de lag é insignificante.
+*/5 * * * * root /opt/togga/scripts/tc-backfill-worker.sh >> /var/log/togga-tc-backfill-worker.log 2>&1
