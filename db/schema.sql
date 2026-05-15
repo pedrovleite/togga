@@ -54,6 +54,24 @@ CREATE TABLE public.acordaos (
     UNIQUE(tribunal, processo)
 );
 
+-- Stats de run do crawler (PRD backfill US-5.1).
+-- Distingue trabalho útil (inserts_new + updates_changed) vs
+-- desperdiçado (updates_noop) em cada run de spider.
+CREATE TABLE public.crawl_run_stats (
+    id                    SERIAL PRIMARY KEY,
+    tribunal              VARCHAR(20) NOT NULL,
+    spider                VARCHAR(50) NOT NULL,
+    started_at            TIMESTAMP NOT NULL,
+    finished_at           TIMESTAMP DEFAULT NOW(),
+    inserts_new           INT NOT NULL DEFAULT 0,
+    updates_changed       INT NOT NULL DEFAULT 0,
+    updates_noop          INT NOT NULL DEFAULT 0,
+    skipped_url_collision INT NOT NULL DEFAULT 0,
+    finish_reason         VARCHAR(50)
+);
+CREATE INDEX idx_crawl_run_stats_tribunal_started
+    ON public.crawl_run_stats(tribunal, started_at DESC);
+
 -- Descritores (tags jurídicas)
 CREATE TABLE public.descritores (
     id               SERIAL PRIMARY KEY,

@@ -331,6 +331,10 @@ class TribunalStatus(BaseModel):
     # tribunal — actualmente só o TC). Permite distinguir cobertura DGSI
     # legado vs. fonte oficial tribunalconstitucional.pt.
     source_breakdown: dict[str, int] | None = None
+    # PRD backfill US-5.2: stats da run mais recente do spider (vem da
+    # tabela crawl_run_stats populada pelo pipeline no close_spider).
+    # None quando o spider ainda não correu desde a migration 010.
+    last_run_stats: dict | None = None
 
 
 class CrawlerStatus(BaseModel):
@@ -424,6 +428,32 @@ async def crawler_status(
     for sr in source_rows:
         by_tribunal.setdefault(sr["tribunal"], {})[sr["source"]] = sr["cnt"]
 
+    # PRD backfill US-5.2: stats da run mais recente por tribunal.
+    # Distingue trabalho útil (inserts_new + updates_changed) de
+    # desperdício (updates_noop). Vem da tabela crawl_run_stats
+    # populada pelo pipeline no close_spider.
+    last_run_rows = await db.fetch(
+        """
+        SELECT DISTINCT ON (tribunal)
+            tribunal, started_at, finished_at,
+            inserts_new, updates_changed, updates_noop,
+            skipped_url_collision, finish_reason
+        FROM crawl_run_stats
+        ORDER BY tribunal, started_at DESC
+        """,
+    )
+    last_run_by_tribunal: dict[str, dict] = {}
+    for r in last_run_rows:
+        last_run_by_tribunal[r["tribunal"]] = {
+            "started_at": r["started_at"].isoformat() if r["started_at"] else None,
+            "finished_at": r["finished_at"].isoformat() if r["finished_at"] else None,
+            "inserts_new": r["inserts_new"],
+            "updates_changed": r["updates_changed"],
+            "updates_noop": r["updates_noop"],
+            "skipped_url_collision": r["skipped_url_collision"],
+            "finish_reason": r["finish_reason"],
+        }
+
     tribunais: list[TribunalStatus] = []
     total_db = 0
     total_index = 0
@@ -441,6 +471,7 @@ async def crawler_status(
         )
         srcs = by_tribunal.get(r["tribunal"], {})
         source_breakdown = srcs if len(srcs) > 1 else None
+        last_run = last_run_by_tribunal.get(r["tribunal"])
         tribunais.append(TribunalStatus(
             tribunal=r["tribunal"],
             db_count=db_count,
@@ -453,6 +484,7 @@ async def crawler_status(
             cursor_age_min=int(age) if age is not None else None,
             running_now=running,
             source_breakdown=source_breakdown,
+            last_run_stats=last_run,
         ))
         total_db += db_count
         total_index += idx_est

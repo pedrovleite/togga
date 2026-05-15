@@ -43,6 +43,18 @@ class PostgresPipeline:
         self.conn = None
         self.cursor = None
         self._items_since_commit = 0
+        # PRD backfill US-5.1: contadores de outcome por run. Persistidos
+        # em crawl_run_stats no close_spider para a dashboard distinguir
+        # trabalho útil (inserts_new + updates_changed) de desperdício
+        # (updates_noop).
+        self._counters = {
+            "inserts_new": 0,
+            "updates_changed": 0,
+            "updates_noop": 0,
+            "skipped_url_collision": 0,
+        }
+        import datetime as _dt
+        self._started_at = _dt.datetime.utcnow()
 
     def open_spider(self, spider):
         database_url = os.environ.get("DATABASE_URL")
@@ -66,9 +78,70 @@ class PostgresPipeline:
         except Exception:
             logger.exception("Failed to commit final batch.")
             self.conn.rollback()
+
+        # PRD backfill US-5.1: persistir stats da run em crawl_run_stats.
+        # Exposto ao Scrapy stats também para aparecer no log final.
+        try:
+            tribunal = getattr(spider, "tribunal", None) or spider.name.upper()
+            finish_reason = getattr(spider, "_finish_reason_override", None)
+            if finish_reason is None:
+                # Scrapy não dá acesso fácil; usar a stats collector.
+                try:
+                    finish_reason = (
+                        spider.crawler.stats.get_value("finish_reason")
+                    )
+                except Exception:
+                    finish_reason = None
+
+            # Reabrir conn se já fechada por shutdown — best effort.
+            if self.conn.closed:
+                self.conn = psycopg2.connect(os.environ["DATABASE_URL"])
+                self.cursor = self.conn.cursor()
+            self.cursor.execute(
+                """
+                INSERT INTO crawl_run_stats (
+                    tribunal, spider, started_at, inserts_new,
+                    updates_changed, updates_noop,
+                    skipped_url_collision, finish_reason
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    tribunal,
+                    spider.name,
+                    self._started_at,
+                    self._counters["inserts_new"],
+                    self._counters["updates_changed"],
+                    self._counters["updates_noop"],
+                    self._counters["skipped_url_collision"],
+                    str(finish_reason) if finish_reason else None,
+                ),
+            )
+            self.conn.commit()
+
+            stats = getattr(spider.crawler, "stats", None)
+            if stats:
+                for k, v in self._counters.items():
+                    stats.set_value(f"togga/{k}", v)
+            logger.info(
+                "%s run stats: new=%d changed=%d noop=%d skip=%d",
+                tribunal,
+                self._counters["inserts_new"],
+                self._counters["updates_changed"],
+                self._counters["updates_noop"],
+                self._counters["skipped_url_collision"],
+            )
+        except Exception:
+            logger.exception("Failed to persist crawl_run_stats.")
+            try:
+                self.conn.rollback()
+            except Exception:
+                pass
         finally:
-            self.cursor.close()
-            self.conn.close()
+            try:
+                self.cursor.close()
+                self.conn.close()
+            except Exception:
+                pass
             logger.info("PostgresPipeline connection closed.")
 
     def process_item(self, item, spider):
@@ -98,9 +171,14 @@ class PostgresPipeline:
         # `conn.rollback()` no except matava até 49 acórdãos válidos.
         try:
             self.cursor.execute("SAVEPOINT item_save")
-            self._upsert_acordao(item)
+            outcome = self._upsert_acordao(item)
             self._upsert_descritores(item)
             self.cursor.execute("RELEASE SAVEPOINT item_save")
+            # outcome ∈ {"inserts_new","updates_changed","updates_noop",
+            # "skipped_url_collision"}. Tudo o que o pipeline contabiliza
+            # vai para a tabela crawl_run_stats (Fase 4 do PRD).
+            if outcome in self._counters:
+                self._counters[outcome] += 1
             self._items_since_commit += 1
 
             if self._items_since_commit >= self.BATCH_SIZE:
@@ -139,7 +217,12 @@ class PostgresPipeline:
         return item
 
     def _upsert_acordao(self, item):
-        """Insert or update an acordao. Only updates if the content hash differs."""
+        """Insert or update an acordao. Only updates if the content hash differs.
+
+        Returns: one of "inserts_new", "updates_changed", "updates_noop",
+        or "skipped_url_collision" — usado pelo process_item para contar
+        outcomes na tabela crawl_run_stats (Fase 4 do PRD).
+        """
         # DGSI publica a mesma URL com múltiplos identificadores de processo
         # (ex.: "1384/03 – 1ª" e "1384/03 – 2ª" referenciam a mesma página).
         # A constraint UNIQUE(url_original) faria a INSERT falhar e fazia
@@ -158,7 +241,7 @@ class PostgresPipeline:
                 "%s/%s: skipping — url_original já associada a outro processo",
                 item.get("tribunal"), item.get("processo"),
             )
-            return
+            return "skipped_url_collision"
 
         # Compute the "DGSI didn't publish texto_integral" flag based on
         # what the parser produced for this fetch. Story 11.9.
@@ -220,9 +303,18 @@ class PostgresPipeline:
                 source = EXCLUDED.source,
                 atualizado_em = NOW()
             WHERE acordaos.hash_conteudo IS DISTINCT FROM EXCLUDED.hash_conteudo
+            RETURNING (xmax = 0) AS inserted
             """,
             params,
         )
+        # PG truque: RETURNING devolve linha quando há INSERT ou quando o
+        # UPDATE passa o WHERE filter. Em INSERT, xmax = 0; em UPDATE,
+        # xmax > 0. Quando o WHERE filter recusa (hash igual), nenhuma
+        # linha é devolvida — é o caso updates_noop.
+        row = self.cursor.fetchone()
+        if row is None:
+            return "updates_noop"
+        return "inserts_new" if row[0] else "updates_changed"
 
     # Sentinela: se um descritor exceder este tamanho, o mais provável é
     # que o parser não conseguiu separar os descritores (HTML do tribunal
