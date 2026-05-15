@@ -3,7 +3,7 @@
 # cada um a retomar do crawl_cursor (Story 11.1).
 #
 # Modos:
-# - Normal: 22:00 → 06:00 (8h), MAX_PARALLEL=3, delay=1s no settings.py
+# - Normal: 22:00 → 06:00 (8h), MAX_PARALLEL=4, delay=1s no settings.py
 #   Cron: 0 22 * * * /opt/togga/scripts/overnight-crawl.sh
 # - Aggressive (sprint 2026-05-13 → 2026-05-20): roda 4×/dia com janela 5h
 #   Cron: 0 0,6,12,18 * * * OVERNIGHT_HOURS=5 /opt/togga/scripts/overnight-crawl.sh
@@ -58,7 +58,11 @@ else
     fi
 fi
 
-MAX_PARALLEL="${MAX_PARALLEL:-3}"
+# PRD backfill US-3.2: 4 spiders paralelos (vs 3). Combinado com
+# CONCURRENT_REQUESTS=2 dá ~8 req/s teóricos mas AUTOTHROTTLE recua se
+# o DGSI responder lento ou 429. Override `MAX_PARALLEL=N` env var
+# para emergência (ex.: voltar a 3 se detectarmos ban).
+MAX_PARALLEL="${MAX_PARALLEL:-4}"
 WATCHDOG_STALL_MIN="${WATCHDOG_STALL_MIN:-10}"
 OVERNIGHT_HOURS="${OVERNIGHT_HOURS:-8}"
 
