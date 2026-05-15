@@ -6,6 +6,16 @@ import { useCallback, useEffect, useState } from "react";
 
 const API_URL = "/api";
 
+interface TribunalRunStats {
+  started_at: string | null;
+  finished_at: string | null;
+  inserts_new: number;
+  updates_changed: number;
+  updates_noop: number;
+  skipped_url_collision: number;
+  finish_reason: string | null;
+}
+
 interface TribunalStatus {
   tribunal: string;
   db_count: number;
@@ -18,6 +28,7 @@ interface TribunalStatus {
   cursor_age_min: number | null;
   running_now: boolean;
   source_breakdown: Record<string, number> | null;
+  last_run_stats: TribunalRunStats | null;
 }
 
 interface CrawlerStatus {
@@ -159,6 +170,8 @@ export default function CrawlerStatusPage() {
                     <th className="py-2 pr-2 text-right">Índice DGSI</th>
                     <th className="py-2 pr-2 text-right">Cobertura</th>
                     <th className="py-2 pr-2 text-right">Cursor</th>
+                    <th className="py-2 pr-2 text-right" title="Inserts novos da última run (trabalho útil)">Novos</th>
+                    <th className="py-2 pr-2 text-right" title="UPDATEs no-op da última run (trabalho desperdiçado)">Inúteis</th>
                     <th className="py-2 pr-2">Last run</th>
                     <th className="py-2 pr-2">Full pass</th>
                     <th className="py-2 pr-2 text-right">Cursor age</th>
@@ -190,6 +203,24 @@ export default function CrawlerStatusPage() {
                       </td>
                       <td className="py-2 pr-2 text-right tabular-nums text-neutral-500">
                         {t.last_start?.toLocaleString("pt-PT") ?? "—"}
+                      </td>
+                      <td className="py-2 pr-2 text-right tabular-nums">
+                        {t.last_run_stats ? (
+                          <span className={t.last_run_stats.inserts_new > 0 ? "font-semibold text-green-600 dark:text-green-400" : "text-neutral-400"}>
+                            {t.last_run_stats.inserts_new.toLocaleString("pt-PT")}
+                          </span>
+                        ) : (
+                          <span className="text-neutral-400">—</span>
+                        )}
+                      </td>
+                      <td className="py-2 pr-2 text-right tabular-nums">
+                        {t.last_run_stats ? (
+                          <span className={t.last_run_stats.updates_noop > 100 ? "text-amber-600 dark:text-amber-400" : "text-neutral-500"}>
+                            {t.last_run_stats.updates_noop.toLocaleString("pt-PT")}
+                          </span>
+                        ) : (
+                          <span className="text-neutral-400">—</span>
+                        )}
                       </td>
                       <td className="py-2 pr-2 text-xs text-neutral-500">
                         {fmtDate(t.last_run_started_at)}
