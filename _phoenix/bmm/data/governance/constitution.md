@@ -10,9 +10,9 @@ Each agent has defined areas of exclusive authority. Other agents MUST defer to 
 
 | Domain | Authority | Agent |
 |--------|-----------|-------|
-| Git operations (push, PR, release, tag) | **Exclusive** | DevOps (Gage) |
-| Architecture decisions | **Exclusive** | Architect (Winston) |
-| Quality verdicts (pass/fail) | **Exclusive** | QA (Quinn) |
+| Git operations (push, PR, release, tag) | **Exclusive** | DevOps (Kent) |
+| Architecture decisions | **Exclusive** | Architect (Alan) |
+| Quality verdicts (pass/fail) | **Exclusive** | QA (Margaret) |
 
 **Severity:** BLOCK — Any agent attempting to execute another agent's exclusive operations MUST refuse and direct the user to the correct agent.
 

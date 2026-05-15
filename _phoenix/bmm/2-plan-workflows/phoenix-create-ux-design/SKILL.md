@@ -1,6 +1,8 @@
 ---
 name: phoenix-create-ux-design
 description: Create UX design specifications including wireflows, interaction patterns, and component specifications. Use when you need UX design for a feature.
+agent_owner: ux-designer
+phase: 2-plan-workflows
 ---
 
 # Create UX Design

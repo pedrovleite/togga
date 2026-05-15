@@ -1,6 +1,8 @@
 ---
 name: phoenix-brainstorming
 description: Multi-technique idea generation using Six Thinking Hats, SCAMPER, Mind Mapping, and more. Use when you need creative exploration of a topic.
+agent_owner: core
+phase: core
 ---
 
 # Phoenix Brainstorming

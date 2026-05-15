@@ -1,6 +1,8 @@
 ---
 name: phoenix-generate-project-context
 description: Generate a project-context.md file that gives LLM agents comprehensive context about the project. Use when agents need background information.
+agent_owner: analyst
+phase: 3-solutioning
 ---
 
 # Generate Project Context

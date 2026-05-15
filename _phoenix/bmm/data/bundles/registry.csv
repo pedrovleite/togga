@@ -1,0 +1,2 @@
+"id","name","description","module","recommended_workflow","file"
+"secure-saas","Secure SaaS Build","End-to-end skills for building a security-first SaaS — from product brief through threat-modelled architecture to monitored release.","bmm","ship-saas-mvp","secure-saas.yaml"

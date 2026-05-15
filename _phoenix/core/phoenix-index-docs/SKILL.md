@@ -1,6 +1,8 @@
 ---
 name: phoenix-index-docs
 description: Lightweight document indexing for LLM scanning. Creates an index of project documentation for quick agent reference. Use when agents need project context.
+agent_owner: core
+phase: core
 ---
 
 # Phoenix Index Docs

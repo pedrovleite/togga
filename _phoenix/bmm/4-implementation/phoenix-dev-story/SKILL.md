@@ -1,11 +1,23 @@
 ---
 name: phoenix-dev-story
 description: Full story implementation workflow — from reading the story to marking it complete. Required for each story. Use when you're ready to implement a specific story.
+agent_owner: dev
+phase: 4-implementation
 ---
 
 # Dev Story
 
 Complete story implementation workflow with 10 steps.
+
+## When to use
+- A story is prepared (`phoenix-create-story` has run) and ready for implementation
+- Picking up next ready story from the sprint backlog
+- Continuing a story that received QA feedback (re-enter at step 3)
+
+## When NOT to use
+- Story isn't prepared yet → run `phoenix-create-story` first
+- Pre-sprint exploration / spikes → use `phoenix-quick-dev` (Doug's lighter flow)
+- Pure refactor with no acceptance criteria → write a story first
 
 ## Workflow
 

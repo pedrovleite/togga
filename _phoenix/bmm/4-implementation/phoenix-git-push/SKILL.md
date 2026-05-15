@@ -1,6 +1,8 @@
 ---
 name: phoenix-git-push
 description: Git push workflow with quality gate validation. DevOps exclusive. Use when code is ready to push to remote.
+agent_owner: devops
+phase: 4-implementation
 ---
 
 # Git Push

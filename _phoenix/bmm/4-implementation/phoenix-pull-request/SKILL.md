@@ -1,6 +1,8 @@
 ---
 name: phoenix-pull-request
 description: Create a pull request with description, labels, and reviewers. DevOps exclusive. Use when a feature branch is ready for review.
+agent_owner: devops
+phase: 4-implementation
 ---
 
 # Pull Request

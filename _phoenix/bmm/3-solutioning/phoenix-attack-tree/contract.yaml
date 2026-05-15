@@ -1,0 +1,35 @@
+version: "1"
+
+inputs:
+  - name: asset_name
+    type: string
+    required: true
+    description: "Critical asset to model attack paths against (e.g. customer-data, admin-account)"
+  - name: attacker_archetype
+    type: string
+    required: false
+    description: "Attacker profile (external, insider, supply-chain) — defaults to external"
+    default: external
+
+outputs:
+  - name: attack_tree_path
+    type: path
+    description: "Markdown attack tree with AND/OR decomposition + leaf annotations (cost/skill/time/detectability)"
+
+handoff_to:
+  - phoenix-threat-modeling
+  - phoenix-qa-generate-e2e-tests
+
+handoff_from:
+  - phoenix-threat-modeling
+
+side_effects:
+  - "write:_phoenix-output/planning-artifacts/attack-trees/"
+
+preconditions:
+  - "Authorised scope for defensive security analysis"
+  - "Critical asset identified and goal-root defined"
+
+postconditions:
+  - "Attack tree exists with executable leaves and per-leaf annotations"
+  - "High-impact paths flagged for mitigation prioritisation"

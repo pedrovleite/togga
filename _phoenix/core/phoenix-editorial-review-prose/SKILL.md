@@ -1,6 +1,8 @@
 ---
 name: phoenix-editorial-review-prose
 description: Prose quality review for documents. Checks grammar, clarity, tone, and readability. Use when you want to improve the writing quality of a document.
+agent_owner: core
+phase: core
 ---
 
 # Phoenix Editorial Review — Prose

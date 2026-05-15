@@ -1,0 +1,44 @@
+version: "1"
+
+inputs:
+  - name: prd_path
+    type: path
+    required: true
+    description: "Path to PRD with data volume + operation rate estimates"
+  - name: domain_model
+    type: string
+    required: false
+    description: "Initial domain model description (entities + relationships)"
+
+outputs:
+  - name: data_model_path
+    type: path
+    description: "data-model.md with entities, relationships, decisions"
+  - name: migrations_dir
+    type: path
+    description: "Initial DDL migrations directory"
+  - name: data_decisions_path
+    type: path
+    description: "data-decisions.md with engine/ORM trade-off analysis"
+
+handoff_to:
+  - phoenix-create-architecture
+  - phoenix-api-design
+  - phoenix-create-epics-and-stories
+
+handoff_from:
+  - phoenix-create-prd
+
+side_effects:
+  - "write:_phoenix-output/planning-artifacts/data-model.md"
+  - "write:_phoenix-output/planning-artifacts/migrations/"
+  - "write:_phoenix-output/planning-artifacts/data-decisions.md"
+
+preconditions:
+  - "PRD exists with estimated volume + operation rates"
+  - "Initial domain model identifiable"
+
+postconditions:
+  - "Engine + ORM choice recorded with trade-off rationale"
+  - "Schema normalised (3NF) with surrogate keys + timestamps"
+  - "Indexing strategy declared per query pattern"

@@ -1,6 +1,8 @@
 ---
 name: phoenix-correct-course
 description: Navigate significant project changes — scope changes, pivots, or realignment. Use when the project direction needs to change.
+agent_owner: sm
+phase: 4-implementation
 ---
 
 # Correct Course

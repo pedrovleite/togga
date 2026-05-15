@@ -1,0 +1,3 @@
+"id","name","description","module","recommended_bundle","bmm_phases","estimated_duration","file"
+"ship-saas-mvp","Ship a SaaS MVP","From product brief to first production release of a secure-by-design SaaS.","bmm","secure-saas","1-analysis|2-plan-workflows|3-solutioning|4-implementation","3-6 weeks","ship-saas-mvp.md"
+"security-audit-web-app","Security Audit — Web App","Structured 6-step security audit for an existing web application: inventory, threat model, attack surface review, observability gap, remediation plan, and verification.","bmm","secure-saas","1-analysis|3-solutioning|4-implementation","1-2 weeks","security-audit-web-app.md"

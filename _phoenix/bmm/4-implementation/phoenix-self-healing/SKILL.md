@@ -1,6 +1,8 @@
 ---
 name: phoenix-self-healing
 description: Self-recovery workflow for automatic fixing of CRITICAL code review issues. Max 2 iterations.
+agent_owner: core
+phase: 4-implementation
 ---
 
 # Self-Healing

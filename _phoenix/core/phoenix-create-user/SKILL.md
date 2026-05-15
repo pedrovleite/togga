@@ -1,6 +1,8 @@
 ---
 name: phoenix-create-user
 description: Create or update personal user configuration (config.user.yaml). Use when a new team member joins a project that already has Phoenix installed.
+agent_owner: core
+phase: core
 ---
 
 # Phoenix Create User

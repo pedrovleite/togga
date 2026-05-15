@@ -1,6 +1,8 @@
 ---
 name: phoenix-shard-doc
 description: Split large documents into smaller, manageable files. Use when a document is too large for effective processing or review.
+agent_owner: core
+phase: core
 ---
 
 # Phoenix Shard Doc

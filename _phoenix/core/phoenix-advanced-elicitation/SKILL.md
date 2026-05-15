@@ -1,6 +1,8 @@
 ---
 name: phoenix-advanced-elicitation
 description: Deep requirement elicitation using structured techniques. Use when you need to uncover hidden requirements, constraints, or assumptions.
+agent_owner: core
+phase: core
 ---
 
 # Phoenix Advanced Elicitation

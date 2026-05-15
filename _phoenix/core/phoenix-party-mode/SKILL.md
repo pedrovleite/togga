@@ -1,6 +1,8 @@
 ---
 name: phoenix-party-mode
 description: Bring multiple agent personas into one session to collaborate and discuss. Use when you need diverse perspectives on a topic.
+agent_owner: core
+phase: core
 ---
 
 # Phoenix Party Mode
@@ -17,10 +19,10 @@ Enables multi-agent collaborative discussions in a single session. Multiple pers
 
 ## Default Panel
 
-- **PM (John)** — Business value and user impact perspective
-- **Architect (Winston)** — Technical feasibility and system design
-- **Dev (Amelia)** — Implementation complexity and code quality
-- **QA (Quinn)** — Testing and edge case perspective
+- **PM (Grace)** — Business value and user impact perspective
+- **Architect (Alan)** — Technical feasibility and system design
+- **Dev (Linus)** — Implementation complexity and code quality
+- **QA (Margaret)** — Testing and edge case perspective
 
 ## Rules
 

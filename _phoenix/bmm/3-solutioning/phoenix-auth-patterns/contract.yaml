@@ -1,0 +1,43 @@
+version: "1"
+
+inputs:
+  - name: prd_path
+    type: path
+    required: true
+    description: "Path to PRD with user/tenant model identified"
+  - name: threat_model_path
+    type: path
+    required: false
+    description: "Path to threat-model.md to validate auth design against (recommended)"
+
+outputs:
+  - name: auth_design_path
+    type: path
+    description: "auth-design.md with strategy + flows + enforcement points"
+  - name: auth_adr_path
+    type: path
+    description: "ADR for auth strategy choice"
+
+handoff_to:
+  - phoenix-create-epics-and-stories
+  - phoenix-api-design
+  - phoenix-qa-generate-e2e-tests
+  - phoenix-dev-story
+
+handoff_from:
+  - phoenix-create-architecture
+  - phoenix-threat-modeling
+
+side_effects:
+  - "write:_phoenix-output/planning-artifacts/auth-design.md"
+  - "write:_phoenix-output/planning-artifacts/adrs/"
+
+preconditions:
+  - "PRD exists with user/tenant model identified"
+  - "Threat model applied to auth-relevant areas (recommended, not required)"
+
+postconditions:
+  - "Auth strategy (session/JWT/OIDC) decided with rationale"
+  - "Authorisation model (RBAC/ABAC/ReBAC/policy) decided"
+  - "Secrets storage + rotation + audit logging declared"
+  - "Token lifecycle defined (access/refresh duration, revocation)"

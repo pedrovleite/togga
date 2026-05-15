@@ -11,3 +11,5 @@
 "phoenix-distillator","LLM-optimized document compression","core","","","false","command"
 "phoenix-advanced-elicitation","Deep requirement elicitation techniques","core","","","false","command"
 "phoenix-create-user","Create or update personal user configuration","core","","","false","command"
+"phoenix-init","Configuration loader and initializer — called by all agents at startup","core","","","true","command"
+"phoenix-master","The Phoenix Master orchestrator persona — routes users to the right agent or workflow","core","","","false","agent"

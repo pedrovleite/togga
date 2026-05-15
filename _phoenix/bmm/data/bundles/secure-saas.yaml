@@ -1,0 +1,65 @@
+id: secure-saas
+name: "Secure SaaS Build"
+description: "End-to-end skills for building a security-first SaaS — from product brief through threat-modelled architecture to monitored release."
+
+agents:
+  - analyst
+  - pm
+  - architect
+  - dev
+  - qa
+  - devops
+  - sm
+  - ux-designer
+
+recommended_workflow: ship-saas-mvp
+
+skills:
+  # Phase 1 — Analysis
+  - phoenix-create-product-brief
+
+  # Phase 2 — Plan
+  - phoenix-create-prd
+  - phoenix-validate-prd
+  - phoenix-create-ux-design
+
+  # Phase 3 — Solutioning (security-emphasis)
+  - phoenix-create-architecture
+  - phoenix-create-adr              # Batch 2 — record significant decisions
+  - phoenix-threat-modeling
+  - phoenix-attack-tree
+  - phoenix-auth-patterns
+  - phoenix-api-design
+  - phoenix-database-design
+  - phoenix-create-epics-and-stories
+  - phoenix-check-implementation-readiness
+
+  # Phase 4 — Implementation
+  - phoenix-sprint-planning
+  - phoenix-create-story
+  - phoenix-dev-story
+  - phoenix-tdd-loop                # Batch 2 — red-green-refactor per criterion
+  - phoenix-testing-patterns        # Batch 2 — AAA, factories, mocking
+  - phoenix-code-review
+  - phoenix-qa-generate-e2e-tests
+  - phoenix-e2e-testing-patterns
+  - phoenix-qa-loop
+  - phoenix-observability           # Batch 2 — instrument before release
+  - phoenix-git-push
+  - phoenix-pull-request
+  - phoenix-release
+  - phoenix-sprint-status
+  - phoenix-retrospective
+
+notes: |
+  Use this bundle when starting a SaaS that handles user data and requires
+  defensible auth + secure-by-design architecture.
+
+  Security emphasis (vs the lighter `quick-startup` bundle):
+  - threat modelling is non-optional at Solutioning
+  - auth patterns (JWT/OAuth2/OIDC + RBAC/ABAC) decided upfront
+  - E2E testing patterns enforced before release
+
+  Pair with the `ship-saas-mvp` workflow for a step-by-step recipe.
+
+  Expected duration: 3–6 weeks from product brief to first production release.

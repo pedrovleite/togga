@@ -1,6 +1,8 @@
 ---
 name: phoenix-distillator
 description: LLM-optimized document compression. Reduces documents to their essential content while preserving meaning. Use when documents are too long for context windows.
+agent_owner: core
+phase: core
 ---
 
 # Phoenix Distillator

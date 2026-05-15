@@ -1,0 +1,47 @@
+version: "1"
+
+inputs:
+  - name: architecture_path
+    type: path
+    required: true
+    description: "Path to architecture.md identifying services and their boundaries"
+  - name: critical_user_journeys
+    type: yaml
+    required: false
+    description: "List of CUJs with their latency/availability expectations"
+  - name: provider
+    type: enum
+    required: false
+    description: "Observability backend"
+    enum: ["otel-collector", "datadog", "honeycomb", "grafana-cloud", "self-hosted"]
+
+outputs:
+  - name: observability_plan_path
+    type: path
+    description: "observability-plan.md with SLIs, SLOs, dashboards index, alerts index"
+  - name: runbooks_dir
+    type: path
+    description: "docs/runbooks/ — one runbook per alert"
+
+handoff_to:
+  - phoenix-release
+  - phoenix-dev-story
+  - phoenix-qa-loop
+
+handoff_from:
+  - phoenix-create-architecture
+  - phoenix-threat-modeling
+
+side_effects:
+  - "write:_phoenix-output/planning-artifacts/observability-plan.md"
+  - "write:docs/runbooks/"
+
+preconditions:
+  - "architecture.md exists with services identified"
+  - "Decision made on observability provider (or willing to default to OTel + open-source stack)"
+
+postconditions:
+  - "1-3 SLOs per critical service declared with error budget"
+  - "OTel instrumentation strategy documented (auto + manual spans)"
+  - "Each alert has a runbook with the first 3 actionable steps"
+  - "No PII or secrets in logged attributes"

@@ -1,6 +1,8 @@
 ---
 name: phoenix-document-project
 description: Analyze an existing project and generate comprehensive documentation. Use when joining a brownfield project that needs documentation.
+agent_owner: analyst
+phase: 1-analysis
 ---
 
 # Document Project

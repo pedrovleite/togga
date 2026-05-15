@@ -1,0 +1,48 @@
+version: "1"
+
+inputs:
+  - name: decision_title
+    type: string
+    required: true
+    description: "Short declarative title for the decision (e.g. 'Use PostgreSQL for primary OLTP')"
+  - name: context
+    type: string
+    required: true
+    description: "Forces / constraints / drivers that triggered the decision"
+  - name: options
+    type: yaml
+    required: false
+    description: "Alternatives considered with trade-offs (optional — workflow can derive)"
+  - name: template
+    type: enum
+    required: false
+    description: "ADR template: MADR (default), Y-statement, RFC"
+    enum: ["MADR", "Y-statement", "RFC"]
+    default: "MADR"
+
+outputs:
+  - name: adr_path
+    type: path
+    description: "Path to the new ADR file with incremented number"
+
+handoff_to:
+  - phoenix-create-architecture
+  - phoenix-edit-prd
+
+handoff_from:
+  - phoenix-create-architecture
+  - phoenix-database-design
+  - phoenix-api-design
+  - phoenix-auth-patterns
+
+side_effects:
+  - "write:_phoenix-output/planning-artifacts/adrs/"
+
+preconditions:
+  - "A decision meets the 'significant' bar (per the When to use list)"
+  - "Access to {planning_artifacts}/adrs/ directory"
+
+postconditions:
+  - "ADR file exists with Context, Decision, Consequences, Status, Links"
+  - "ADR number is incremented from the highest existing number"
+  - "If Status=Superseded, the superseding ADR is linked"

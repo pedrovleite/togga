@@ -1,6 +1,8 @@
 ---
 name: phoenix-check-implementation-readiness
 description: Validate alignment between PRD, architecture, and stories. Required gate before implementation. Use when you want to verify everything is ready for development.
+agent_owner: architect
+phase: 3-solutioning
 ---
 
 # Check Implementation Readiness

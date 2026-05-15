@@ -1,6 +1,8 @@
 ---
 name: phoenix-review-edge-case-hunter
 description: Boundary condition code analysis. Finds edge cases, off-by-one errors, race conditions, and unhandled scenarios. Use when you want thorough edge case analysis of code.
+agent_owner: core
+phase: core
 ---
 
 # Phoenix Edge Case Hunter

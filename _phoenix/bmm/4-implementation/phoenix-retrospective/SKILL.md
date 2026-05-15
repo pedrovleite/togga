@@ -1,6 +1,8 @@
 ---
 name: phoenix-retrospective
 description: Sprint retrospective — reflect on what went well, what didn't, and action items. Use at the end of a sprint.
+agent_owner: sm
+phase: 4-implementation
 ---
 
 # Retrospective

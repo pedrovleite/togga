@@ -1,6 +1,8 @@
 ---
 name: phoenix-init
 description: Configuration loader and initializer. Loads or creates Phoenix configuration files. Called by all agents at startup.
+agent_owner: core
+phase: core
 ---
 
 # Phoenix Init
@@ -27,7 +29,7 @@ If config doesn't exist:
 
 ```yaml
 # _phoenix/_config/core/config.yaml
-user_name: "John"
+user_name: "Grace"
 communication_language: "English"
 user_skill_level: "expert"
 user_role: "full-stack-developer"

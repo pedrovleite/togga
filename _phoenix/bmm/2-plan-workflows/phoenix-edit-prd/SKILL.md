@@ -1,6 +1,8 @@
 ---
 name: phoenix-edit-prd
 description: Edit an existing PRD. Use when requirements change or feedback needs to be incorporated.
+agent_owner: pm
+phase: 2-plan-workflows
 ---
 
 # Edit PRD

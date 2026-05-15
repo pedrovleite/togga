@@ -1,0 +1,42 @@
+version: "1"
+
+inputs:
+  - name: project_root
+    type: path
+    required: true
+    description: "Project root where tests will live"
+  - name: test_runner
+    type: enum
+    required: false
+    description: "Test runner in use; informs idiom choices"
+    enum: ["vitest", "jest", "pytest", "junit", "go-test", "other"]
+
+outputs:
+  - name: testing_conventions_doc
+    type: path
+    description: "tests/README.md or equivalent documenting AAA, factories, mocking, async, file layout"
+  - name: factory_modules
+    type: path
+    description: "tests/factories/ or equivalent with reusable input builders"
+
+handoff_to:
+  - phoenix-tdd-loop
+  - phoenix-e2e-testing-patterns
+  - phoenix-code-review
+
+handoff_from:
+  - phoenix-create-story
+  - phoenix-check-implementation-readiness
+
+side_effects:
+  - "write:tests/factories/"
+  - "write:tests/README.md"
+
+preconditions:
+  - "Project has a working test runner"
+  - "Source code is testable (or willing to refactor to make it so)"
+
+postconditions:
+  - "Team has documented conventions: AAA structure, factories, mocking-at-seams, async pattern"
+  - "Factories module exists with valid-default builders for domain objects"
+  - "First test passes that exemplifies the convention"

@@ -1,6 +1,8 @@
 ---
 name: phoenix-review-adversarial-general
 description: Critical adversarial content review. Challenges assumptions, finds logical flaws, and stress-tests arguments. Use when you need a critical eye on any document.
+agent_owner: core
+phase: core
 ---
 
 # Phoenix Adversarial Review

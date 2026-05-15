@@ -1,0 +1,39 @@
+version: "1"
+
+inputs:
+  - name: story_path
+    type: path
+    required: true
+    description: "Path to the story file with acceptance criteria"
+  - name: project_root
+    type: path
+    required: true
+    description: "Project root where the test runner runs"
+
+outputs:
+  - name: committed_changes
+    type: string
+    description: "Series of atomic commits, one per acceptance criterion, each with a passing test + the minimum production code"
+
+handoff_to:
+  - phoenix-code-review
+  - phoenix-qa-loop
+
+handoff_from:
+  - phoenix-create-story
+  - phoenix-dev-story
+
+side_effects:
+  - "write:src/**/*"
+  - "write:test/**/* (or tests/, spec/, etc. per project convention)"
+  - "git-commit:atomic-per-criterion"
+
+preconditions:
+  - "Story has testable acceptance criteria"
+  - "Repo has a working test runner"
+  - "Project conventions established (or [[phoenix-testing-patterns]] applied)"
+
+postconditions:
+  - "All story acceptance criteria covered by tests"
+  - "All tests green; no regressions in pre-existing tests"
+  - "One commit per acceptance criterion"

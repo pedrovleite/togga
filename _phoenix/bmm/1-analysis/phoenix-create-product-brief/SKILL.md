@@ -1,6 +1,8 @@
 ---
 name: phoenix-create-product-brief
 description: Guided product brief creation through structured questions. Use when starting a new project or feature that needs a clear product definition.
+agent_owner: analyst
+phase: 1-analysis
 ---
 
 # Create Product Brief

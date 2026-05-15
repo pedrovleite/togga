@@ -73,7 +73,14 @@
       "Bash(grep -v '```')",
       "WebSearch",
       "Bash(ls /c/dev/togga/frontend/app/favicon*)",
-      "Bash(ssh *)"
+      "Bash(ssh *)",
+      "Bash(ssh togga:*)",
+      "Bash(docker-compose ps *)",
+      "Bash(git *)",
+      "WebFetch(domain:www.tribunalconstitucional.pt)",
+      "WebFetch(domain:acordaosv22.tribunalconstitucional.pt)",
+      "Bash(.venv/bin/python -m pytest tests/test_parser.py -q)",
+      "Bash(.venv/bin/python -c \"from togga_crawler.pipelines import PostgresPipeline; p = PostgresPipeline\\(\\); print\\('counters keys:', sorted\\(p._counters.keys\\(\\)\\)\\)\")"
     ]
   }
 }

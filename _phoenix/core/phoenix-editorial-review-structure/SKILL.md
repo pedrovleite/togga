@@ -1,6 +1,8 @@
 ---
 name: phoenix-editorial-review-structure
 description: Document structure and organization review. Checks heading hierarchy, section flow, completeness, and internal consistency. Use when you want to improve document organization.
+agent_owner: core
+phase: core
 ---
 
 # Phoenix Editorial Review — Structure
