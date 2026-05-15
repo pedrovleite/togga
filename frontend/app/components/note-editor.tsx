@@ -7,10 +7,10 @@ import { LoginCta, UpgradeCta } from "./upgrade-cta";
 const API_URL = "/api";
 
 const CORES = [
-  { value: "amarelo", bg: "bg-amber-100 dark:bg-amber-900/40", border: "border-amber-300 dark:border-amber-700" },
-  { value: "azul", bg: "bg-blue-100 dark:bg-blue-900/40", border: "border-blue-300 dark:border-blue-700" },
-  { value: "verde", bg: "bg-green-100 dark:bg-green-900/40", border: "border-green-300 dark:border-green-700" },
-  { value: "rosa", bg: "bg-pink-100 dark:bg-pink-900/40", border: "border-pink-300 dark:border-pink-700" },
+  { value: "amarelo", label: "Cor amarela", bg: "bg-amber-100 dark:bg-amber-900/40", border: "border-amber-300 dark:border-amber-700" },
+  { value: "azul", label: "Cor azul", bg: "bg-blue-100 dark:bg-blue-900/40", border: "border-blue-300 dark:border-blue-700" },
+  { value: "verde", label: "Cor verde", bg: "bg-green-100 dark:bg-green-900/40", border: "border-green-300 dark:border-green-700" },
+  { value: "rosa", label: "Cor rosa", bg: "bg-pink-100 dark:bg-pink-900/40", border: "border-pink-300 dark:border-pink-700" },
 ];
 
 export function NoteEditor({ acordaoId }: { acordaoId: string }) {
@@ -84,15 +84,38 @@ function NoteEditorInner({ acordaoId }: { acordaoId: string }) {
         <h2 className="text-xs font-semibold uppercase tracking-wider text-neutral-500">
           Nota privada
         </h2>
-        <div className="flex items-center gap-2">
-          {CORES.map((c) => (
-            <button
-              key={c.value}
-              onClick={() => { setCor(c.value); setSaved(false); }}
-              className={`h-4 w-4 rounded-full border-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 dark:focus-visible:ring-white ${c.bg} ${cor === c.value ? "ring-2 ring-neutral-400 ring-offset-1" : ""}`}
-              title={c.value}
-            />
-          ))}
+        <div role="radiogroup" aria-label="Cor da nota" className="flex items-center gap-2">
+          {CORES.map((c, i) => {
+            const selected = cor === c.value;
+            return (
+              <button
+                key={c.value}
+                role="radio"
+                aria-checked={selected}
+                aria-label={c.label}
+                tabIndex={selected ? 0 : -1}
+                onClick={() => { setCor(c.value); setSaved(false); }}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+                    e.preventDefault();
+                    const next = CORES[(i + 1) % CORES.length];
+                    setCor(next.value);
+                    setSaved(false);
+                    const sibling = e.currentTarget.parentElement?.children[(i + 1) % CORES.length] as HTMLElement | undefined;
+                    sibling?.focus();
+                  } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+                    e.preventDefault();
+                    const prev = CORES[(i - 1 + CORES.length) % CORES.length];
+                    setCor(prev.value);
+                    setSaved(false);
+                    const sibling = e.currentTarget.parentElement?.children[(i - 1 + CORES.length) % CORES.length] as HTMLElement | undefined;
+                    sibling?.focus();
+                  }
+                }}
+                className={`h-4 w-4 rounded-full border-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 dark:focus-visible:ring-white ${c.bg} ${selected ? "ring-2 ring-neutral-400 ring-offset-1" : ""}`}
+              />
+            );
+          })}
         </div>
       </div>
       <textarea
