@@ -14,6 +14,8 @@ import { SaveToCollection } from "../../components/save-to-collection";
 import { CitacoesCruzadas } from "../../components/citacoes-cruzadas";
 import { BackToSearchLink } from "../../components/back-to-search-link";
 import { tribunalHref } from "../../lib/tribunal-slug";
+import { absoluteUrl, truncateForMeta } from "../../lib/site-url";
+import { CitedList } from "../../components/cited-list";
 
 export async function generateMetadata({
   params,
@@ -23,7 +25,9 @@ export async function generateMetadata({
   const { id } = await params;
   try {
     const a = await api<AcordaoDetail>(`/acordaos/${id}`);
-    const desc = a.sumario ? a.sumario.slice(0, 160).replace(/\n/g, " ") : `Acórdão ${a.processo} do ${a.tribunal}`;
+    const desc = truncateForMeta(
+      a.sumario || `Acórdão ${a.processo} do ${a.tribunal}`,
+    );
     return {
       title: `${a.processo} — ${a.tribunal} | Togga`,
       description: desc,
@@ -31,7 +35,7 @@ export async function generateMetadata({
         title: `${a.processo} — ${a.tribunal}`,
         description: desc,
         type: "article",
-        url: `/acordao/${id}`,
+        url: absoluteUrl(`/acordao/${id}`),
       },
     };
   } catch {
@@ -229,9 +233,7 @@ export default async function AcordaoPage({
             Legislação Nacional
             <span aria-hidden="true" className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
           </h2>
-          <p className="mt-4 whitespace-pre-line text-sm text-neutral-600 dark:text-neutral-300">
-            {acordao.legislacao_nacional}
-          </p>
+          <CitedList raw={acordao.legislacao_nacional} />
         </section>
       )}
 
@@ -243,9 +245,7 @@ export default async function AcordaoPage({
             Jurisprudência Nacional
             <span aria-hidden="true" className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
           </h2>
-          <p className="mt-4 whitespace-pre-line text-sm text-neutral-600 dark:text-neutral-300">
-            {acordao.jurisprudencia_nacional}
-          </p>
+          <CitedList raw={acordao.jurisprudencia_nacional} />
         </section>
       )}
 
@@ -265,10 +265,10 @@ export default async function AcordaoPage({
             "@context": "https://schema.org",
             "@type": "LegalCase",
             name: acordao.processo,
-            description: acordao.sumario?.slice(0, 300),
+            description: truncateForMeta(acordao.sumario, 300),
             datePublished: acordao.data_sessao,
             author: { "@type": "Organization", name: acordao.tribunal_nome },
-            url: `/acordao/${id}`,
+            url: absoluteUrl(`/acordao/${id}`),
           }),
         }}
       />

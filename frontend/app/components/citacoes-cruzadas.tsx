@@ -38,23 +38,23 @@ export function CitacoesCruzadas({ acordaoId }: { acordaoId: string }) {
         {citacoes.map((c) => (
           <div
             key={c.id}
-            className="flex items-center justify-between rounded-lg border border-neutral-200 px-3 py-2 dark:border-neutral-800"
+            className="flex flex-col gap-1 rounded-lg border border-neutral-200 px-3 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-2 dark:border-neutral-800"
           >
-            <div className="flex items-center gap-2">
-              <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] font-semibold text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="shrink-0 rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] font-semibold text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
                 {c.tribunal}
               </span>
               <Link
                 href={`/acordao/${c.id}`}
-                className="rounded text-sm font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 dark:focus-visible:ring-white"
+                className="truncate rounded text-sm font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 dark:focus-visible:ring-white"
               >
                 {c.processo}
               </Link>
             </div>
-            <div className="flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-300">
-              {c.relator && <span>{c.relator}</span>}
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-neutral-500 dark:text-neutral-300">
+              {c.relator && <span className="truncate">{c.relator}</span>}
               {c.data_sessao && (
-                <span>{new Date(c.data_sessao).toLocaleDateString("pt-PT")}</span>
+                <span className="shrink-0">{new Date(c.data_sessao).toLocaleDateString("pt-PT")}</span>
               )}
             </div>
           </div>
