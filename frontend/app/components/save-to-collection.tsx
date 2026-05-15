@@ -47,7 +47,7 @@ export function SaveToCollection({ acordaoId }: { acordaoId: string }) {
         )}
 
         <OverlayClose asChild>
-          <button className="mt-3 w-full text-center text-xs text-neutral-500 hover:text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 rounded py-1 dark:text-neutral-400 dark:hover:text-white dark:focus-visible:ring-white">
+          <button className="mt-3 w-full text-center text-xs text-neutral-500 hover:text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 rounded py-1 dark:text-neutral-300 dark:hover:text-white dark:focus-visible:ring-white">
             Fechar
           </button>
         </OverlayClose>

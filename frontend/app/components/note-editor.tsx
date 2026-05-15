@@ -109,7 +109,7 @@ function NoteEditorInner({ acordaoId }: { acordaoId: string }) {
         {!saved && !saving && (
           <button
             onClick={save}
-            className="rounded font-medium text-neutral-600 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 dark:text-neutral-400 dark:focus-visible:ring-white"
+            className="rounded font-medium text-neutral-600 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 dark:text-neutral-300 dark:focus-visible:ring-white"
           >
             Guardar
           </button>

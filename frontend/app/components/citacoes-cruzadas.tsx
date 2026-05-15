@@ -41,7 +41,7 @@ export function CitacoesCruzadas({ acordaoId }: { acordaoId: string }) {
             className="flex items-center justify-between rounded-lg border border-neutral-200 px-3 py-2 dark:border-neutral-800"
           >
             <div className="flex items-center gap-2">
-              <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] font-semibold text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400">
+              <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] font-semibold text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
                 {c.tribunal}
               </span>
               <Link
@@ -51,7 +51,7 @@ export function CitacoesCruzadas({ acordaoId }: { acordaoId: string }) {
                 {c.processo}
               </Link>
             </div>
-            <div className="flex items-center gap-2 text-xs text-neutral-400">
+            <div className="flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-300">
               {c.relator && <span>{c.relator}</span>}
               {c.data_sessao && (
                 <span>{new Date(c.data_sessao).toLocaleDateString("pt-PT")}</span>
