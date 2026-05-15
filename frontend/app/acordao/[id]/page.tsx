@@ -16,6 +16,8 @@ import { BackToSearchLink } from "../../components/back-to-search-link";
 import { tribunalHref } from "../../lib/tribunal-slug";
 import { absoluteUrl, truncateForMeta } from "../../lib/site-url";
 import { CitedList } from "../../components/cited-list";
+import { TocScrollSpy } from "../../components/toc-scroll-spy";
+import { extractTocItems } from "../../lib/toc";
 
 export async function generateMetadata({
   params,
@@ -74,6 +76,7 @@ export default async function AcordaoPage({
 
   const sumarioHtml = formatSumario(acordao.sumario);
   const textoHtml = formatJuridicalText(acordao.texto_integral);
+  const tocItems = extractTocItems(textoHtml);
 
   return (
     <main id="main-content" className="mx-auto max-w-3xl px-4 py-8">
@@ -184,10 +187,13 @@ export default async function AcordaoPage({
             Texto Integral
             <span aria-hidden="true" className="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
           </h2>
-          <article
-            className="mt-6 text-[15px] leading-[1.8] text-neutral-800 dark:text-neutral-200 [&_h3]:scroll-mt-20"
-            dangerouslySetInnerHTML={{ __html: textoHtml }}
-          />
+          <div className="mt-6 lg:flex lg:items-start lg:gap-8">
+            <TocScrollSpy items={tocItems} />
+            <article
+              className="min-w-0 flex-1 text-[15px] leading-[1.8] text-neutral-800 dark:text-neutral-200 [&_h3]:scroll-mt-20"
+              dangerouslySetInnerHTML={{ __html: textoHtml }}
+            />
+          </div>
         </section>
       ) : acordao.texto_integral_unavailable ? (
         <section className="mt-10 rounded-xl border border-neutral-200 bg-neutral-50 p-5 dark:border-neutral-800 dark:bg-neutral-900/50">

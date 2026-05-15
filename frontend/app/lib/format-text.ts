@@ -17,6 +17,23 @@ function escapeHtml(text: string): string {
     .replace(/>/g, "&gt;");
 }
 
+/**
+ * URL-safe slug for `<h3 id="...">` anchors. NFD-strips diacritics,
+ * lowercases, collapses non-alphanumerics to `-`, caps to 60 chars and
+ * prefixes with `s-` so the id never starts with a digit (matches CSS
+ * selector rules and stays away from existing id="heading-…" anchors).
+ */
+function slugifyHeading(text: string): string {
+  const base = text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
+  return base ? `s-${base}` : "s-h";
+}
+
 const ROMAN = /^(X{0,3})(IX|IV|V?I{0,3})$/;
 const ROMAN_PREFIX = /^([IVXLC]+)\s*[.)\-–—]/;
 const NUM_PREFIX = /^(\d{1,2})\s*[.)\-–—]/;
@@ -404,6 +421,7 @@ export function formatJuridicalText(raw: string | null | undefined): string {
 
   const paragraphs = text.split(/\n\n+/);
   const htmlParts: string[] = [];
+  const slugCounts = new Map<string, number>();
 
   for (const para of paragraphs) {
     const trimmed = para.trim();
@@ -414,8 +432,12 @@ export function formatJuridicalText(raw: string | null | undefined): string {
     if (singleLine.length <= 2 && /^[\d.,;:]+$/.test(singleLine)) continue;
 
     if (isHeadingLine(singleLine)) {
+      const baseSlug = slugifyHeading(singleLine);
+      const seen = slugCounts.get(baseSlug) ?? 0;
+      slugCounts.set(baseSlug, seen + 1);
+      const slug = seen === 0 ? baseSlug : `${baseSlug}-${seen + 1}`;
       htmlParts.push(
-        `<h3 class="mt-8 mb-3 text-base font-semibold text-neutral-900 dark:text-neutral-100">${escapeHtml(singleLine)}</h3>`,
+        `<h3 id="${slug}" class="mt-8 mb-3 text-base font-semibold text-neutral-900 dark:text-neutral-100">${escapeHtml(singleLine)}</h3>`,
       );
       continue;
     }
