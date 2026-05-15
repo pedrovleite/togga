@@ -17,6 +17,7 @@ interface TribunalStatus {
   last_completed_full_pass_at: string | null;
   cursor_age_min: number | null;
   running_now: boolean;
+  source_breakdown: Record<string, number> | null;
 }
 
 interface CrawlerStatus {
@@ -170,7 +171,16 @@ export default function CrawlerStatusPage() {
                       key={t.tribunal}
                       className="border-b border-neutral-100 dark:border-neutral-900"
                     >
-                      <td className="py-2 pr-2 font-semibold">{t.tribunal}</td>
+                      <td className="py-2 pr-2 font-semibold">
+                        {t.tribunal}
+                        {t.source_breakdown && (
+                          <div className="text-[10px] font-normal text-neutral-500">
+                            {Object.entries(t.source_breakdown)
+                              .map(([s, n]) => `${s}: ${n.toLocaleString("pt-PT")}`)
+                              .join(" · ")}
+                          </div>
+                        )}
+                      </td>
                       <td className="py-2 pr-2 text-right tabular-nums">{t.db_count.toLocaleString("pt-PT")}</td>
                       <td className="py-2 pr-2 text-right tabular-nums text-neutral-500">{t.index_estimate.toLocaleString("pt-PT")}</td>
                       <td className="py-2 pr-2 text-right tabular-nums">

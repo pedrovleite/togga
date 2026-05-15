@@ -8,6 +8,7 @@ import pytest
 from parsers.normalizers import normalize_descritor, normalize_relator, parse_date
 from parsers.encoding_utils import decode_response
 from parsers.acordao_parser import parse_acordao
+from parsers.tc_parser import parse_tc_acordao
 
 FIXTURES_DIR = os.path.join(os.path.dirname(__file__), "..", "fixtures")
 
@@ -234,4 +235,51 @@ Homicídio</td></tr>
         </body></html>
         """
         result = parse_acordao(html, "STJ")
+        assert result is None
+
+
+class TestTCOfficialParser:
+    """Tests para o parser do TC oficial (tribunalconstitucional.pt).
+
+    Source: page YYYYNNNN.html — HTML completamente diferente do DGSI.
+    """
+
+    @pytest.fixture
+    def fixture_409_2026(self):
+        path = os.path.join(
+            FIXTURES_DIR, "tc_official", "acordao_20260409.html"
+        )
+        with open(path, "rb") as f:
+            return parse_tc_acordao(
+                f.read(),
+                "https://www.tribunalconstitucional.pt/tc/acordaos/20260409.html",
+            )
+
+    def test_parses_essentials(self, fixture_409_2026):
+        r = fixture_409_2026
+        assert r is not None
+        assert r["tribunal"] == "TC"
+        assert r["source"] == "tc_official"
+        assert r["processo"] == "595/2026"
+        assert r["n_documento"] == "409/2026"
+        assert r["seccao"] == "Plenário"
+        assert r["relator"] == "Mariana Canotilho"
+        assert r["data_sessao"] == "2026-05-08"
+        assert r["doc_id"] == "20260409"
+
+    def test_texto_integral_present(self, fixture_409_2026):
+        # >10k chars confirma que o div.textoacordao foi extraído.
+        assert len(fixture_409_2026["texto_integral"]) > 10000
+
+    def test_fields_unavailable_on_individual_page(self, fixture_409_2026):
+        # Pass 1 não tem descritores nem sumário (vêm via Pass 2 backfill).
+        assert fixture_409_2026["descritores"] == []
+        assert fixture_409_2026["sumario"] is None
+        assert fixture_409_2026["votacao"] is None
+
+    def test_returns_none_on_missing_block(self):
+        html = b"<html><body><p>no textoacordao here</p></body></html>"
+        result = parse_tc_acordao(
+            html, "https://www.tribunalconstitucional.pt/tc/acordaos/00000000.html"
+        )
         assert result is None

@@ -1,0 +1,166 @@
+"""Spider para acórdãos do Tribunal Constitucional via fonte oficial.
+
+DGSI publica TC com lag e selectividade. A fonte primária é
+tribunalconstitucional.pt — usa-se a BD em acordaosv22 para descobrir
+URLs (paginação por ano via POST AJAX), depois pega-se a página
+individual em tribunalconstitucional.pt/tc/acordaos/YYYYNNNN.html.
+
+Pass 1 (este spider): metadata + texto integral, sem descritores.
+Pass 2 (scripts/tc_backfill_descritores.py): reverse-index por descritor.
+"""
+
+import datetime as dt
+import logging
+import re
+import urllib.parse
+
+import scrapy
+
+from parsers.tc_parser import parse_tc_acordao
+
+logger = logging.getLogger(__name__)
+
+
+class TCOfficialSpider(scrapy.Spider):
+    name = "tc_official"
+    tribunal = "TC"
+    source = "tc_official"
+
+    base_v22 = "https://acordaosv22.tribunalconstitucional.pt"
+    base_tc = "https://www.tribunalconstitucional.pt"
+
+    # Defaults conservadores; podem ser ajustados via -a.
+    YEAR_MIN_DEFAULT = 1983
+    PAGE_MAX = 50  # safety cap por ano (1212 / ~300 por página = ~5)
+
+    custom_settings = {
+        # TC oficial pode ser mais sensível. Override conservador.
+        "DOWNLOAD_DELAY": 1.5,
+        "CONCURRENT_REQUESTS": 1,
+        "USER_AGENT": "togga-crawler/1.0 (+https://togga.pt)",
+        "ROBOTSTXT_OBEY": True,
+    }
+
+    def __init__(
+        self,
+        year_min: str | None = None,
+        year_max: str | None = None,
+        limit: str | None = None,
+        *args,
+        **kwargs,
+    ):
+        super().__init__(*args, **kwargs)
+        # year_max default = ano corrente; year_min default = 1983 (cobertura
+        # completa). Override via `scrapy crawl tc_official -a year_min=2024`.
+        current_year = dt.date.today().year
+        self.year_min = int(year_min) if year_min else current_year
+        self.year_max = int(year_max) if year_max else current_year
+        # limit é por ano por segurança em smoke tests.
+        self.limit_per_year = int(limit) if limit else None
+        self._yielded_per_year: dict[int, int] = {}
+
+    def start_requests(self):
+        for year in range(self.year_max, self.year_min - 1, -1):
+            yield self._grid_request(year=year, page=1)
+
+    def _grid_request(self, year: int, page: int) -> scrapy.Request:
+        # Form do `acordaosv22/PesquisaAcordao/ActualizaGridAcordaos`.
+        # Os campos vazios são preservados intencionalmente (a webapp
+        # ASP.NET espera todos os names, mesmo vazios).
+        data = {
+            "AnoAcordaoInicio": str(year),
+            "AnoAcordaoFim": str(year),
+            "NumAcordaoInicio": "",
+            "NumAcordaoFim": "",
+            "NumProcessoInicio": "",
+            "NumProcessoFim": "",
+            "AnoProcessoInicio": "",
+            "AnoProcessoFim": "",
+            "DataAcordaoInicio": "",
+            "DataAcordaoFim": "",
+            "Especie": "",
+            "Page": str(page),
+        }
+        body = urllib.parse.urlencode(data)
+        return scrapy.Request(
+            url=f"{self.base_v22}/PesquisaAcordao/ActualizaGridAcordaos",
+            method="POST",
+            body=body,
+            headers={
+                "Content-Type": "application/x-www-form-urlencoded",
+                "X-Requested-With": "XMLHttpRequest",
+                "Accept": "text/html, */*; q=0.01",
+                "Referer": f"{self.base_v22}/",
+            },
+            callback=self.parse_grid,
+            meta={"year": year, "page": page},
+            dont_filter=True,
+        )
+
+    def parse_grid(self, response):
+        year = response.meta["year"]
+        page = response.meta["page"]
+
+        # Detect total count and pagination from response.
+        total_match = re.search(
+            r"Resultado da pesquisa:\s*([\d.\s]+)\s*registos",
+            response.text,
+            re.IGNORECASE,
+        )
+        if total_match and page == 1:
+            total = int(total_match.group(1).replace(".", "").replace(" ", ""))
+            logger.info("TC %d: %d acórdãos esperados.", year, total)
+
+        # Each row has an <a> linking to tribunalconstitucional.pt/tc/acordaos/YYYYNNNN.html
+        urls = response.css(
+            'td a[href*="/tc/acordaos/"]::attr(href)'
+        ).getall()
+        if not urls and page == 1:
+            logger.warning(
+                "TC %d: grid não devolveu URLs (resposta inesperada).", year
+            )
+            return
+
+        logger.info(
+            "TC %d page %d: %d acórdãos descobertos.", year, page, len(urls)
+        )
+
+        for url in urls:
+            if (self.limit_per_year is not None
+                    and self._yielded_per_year.get(year, 0)
+                    >= self.limit_per_year):
+                return
+            self._yielded_per_year[year] = (
+                self._yielded_per_year.get(year, 0) + 1
+            )
+            yield scrapy.Request(
+                url=url,
+                callback=self.parse_acordao,
+                meta={"year": year},
+            )
+
+        # Detect pagination: pager tem <a> com href que não é "#" só na
+        # versão actual; usamos o número de páginas inferido por total/300.
+        next_page = self._maybe_next_page(response, page)
+        if next_page:
+            yield self._grid_request(year=year, page=next_page)
+
+    def _maybe_next_page(self, response, current_page: int):
+        # O pager tem <a> com classe "selected" para a página actual e
+        # <a href="#"> para as outras. O JS faz POST com Page=N. Como não
+        # temos JS, contamos os <a> dentro de <div class="pager"> para
+        # inferir o nº de páginas. Linkagem real é feita pelo Page form field.
+        pager_links = response.css(".pager a").getall()
+        if not pager_links:
+            return None
+        # 4 <a> = 4 páginas. Avança se ainda não estamos na última.
+        total_pages = len(pager_links)
+        if current_page < total_pages and current_page < self.PAGE_MAX:
+            return current_page + 1
+        return None
+
+    def parse_acordao(self, response):
+        item = parse_tc_acordao(response.body, response.url)
+        if item is None:
+            return
+        yield item
