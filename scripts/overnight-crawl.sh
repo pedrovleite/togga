@@ -39,44 +39,35 @@ cd /opt/togga
 # (partilha tribunal=TC com o tc DGSI mas mecanismo próprio — não
 # usa crawl_cursor; por defeito corre só o ano corrente).
 SPIDERS_FALLBACK=(stj sta tc tcon trl trp trc trg tre tcas tcan tc_official)
+
+# Story 1.2 do PRD backfill-efficiency: a decisão de quais spiders
+# correr foi extraída para `crawler/scripts/compute_focus_spiders.py`
+# (Python). Bash apenas consome a linha space-separated do stdout.
+#
+# Comportamento:
+#   - SPIDERS_OVERRIDE="stj sta ..."         → bypass total, usa lista (emergência)
+#   - FOCUS_TRIBUNAIS_OVERRIDE="sta trl"     → bypass do cálculo dinâmico (passa ao helper)
+#   - default                                → helper calcula via DB (cov + staleness)
+#
+# Fallback estático se o helper falhar (DB indisponível, etc.).
 if [ -n "${SPIDERS_OVERRIDE:-}" ]; then
     read -ra SPIDERS <<< "$SPIDERS_OVERRIDE"
+    log "=== FOCUS: SPIDERS_OVERRIDE in effect (${SPIDERS[*]}) ==="
 else
-    SPIDERS_ORDERED=$(docker compose -f docker-compose.prod.yml exec -T db psql -U postgres -d togga -t -A -c "
-        SELECT LOWER(tribunal)
-        FROM crawl_cursor
-        WHERE tribunal IN ('STJ','STA','TC','TCON','TRL','TRP','TRC','TRG','TRE','TCAS','TCAN')
-        ORDER BY (last_completed_full_pass_at IS NULL) DESC,
-                 last_run_finished_at ASC NULLS FIRST;
-    " 2>/dev/null | tr -d '\r' | tr '\n' ' ')
-    if [ -n "$SPIDERS_ORDERED" ]; then
-        read -ra SPIDERS <<< "$SPIDERS_ORDERED"
-        # Tribunais sem linha em crawl_cursor (caso raro) e spiders
-        # fora do crawl_cursor (tc_official): anexar no fim.
-        for s in "${SPIDERS_FALLBACK[@]}"; do
-            found=0
-            for x in "${SPIDERS[@]}"; do [ "$x" = "$s" ] && found=1 && break; done
-            [ $found -eq 0 ] && SPIDERS+=("$s")
-        done
+    # stderr do helper (incl. linha [FOCUS] overall=...) flui directo
+    # para o log file; stdout (linha space-separated de spiders) fica
+    # capturado para a var.
+    FOCUS_LIST=$(docker compose -f docker-compose.prod.yml --profile crawl run --rm \
+        -e FOCUS_TRIBUNAIS_OVERRIDE="${FOCUS_TRIBUNAIS_OVERRIDE:-${FOCUS_TRIBUNAIS:-}}" \
+        crawler python -m scripts.compute_focus_spiders 2>>"$LOG_FILE" || true)
+
+    if [ -n "$FOCUS_LIST" ]; then
+        read -ra SPIDERS <<< "$FOCUS_LIST"
+        log "=== FOCUS: ${SPIDERS[*]} ==="
     else
         SPIDERS=("${SPIDERS_FALLBACK[@]}")
+        log "=== FOCUS: fallback estático (helper failed) — ${SPIDERS[*]} ==="
     fi
-fi
-
-# PRD backfill US-4.2: modo "focus" para concentrar slots num subset
-# de spiders quando os grandes (STA/STJ/TRP/TRL) precisam de fechar
-# backlog. Ex.: FOCUS_TRIBUNAIS="sta stj trp trl"
-# Compõe com OVERRIDE: se ambos definidos, OVERRIDE vence (é mais
-# explícito). Senão FOCUS filtra a ordem dinâmica.
-if [ -z "${SPIDERS_OVERRIDE:-}" ] && [ -n "${FOCUS_TRIBUNAIS:-}" ]; then
-    read -ra _FOCUS <<< "$FOCUS_TRIBUNAIS"
-    _FILTERED=()
-    for s in "${SPIDERS[@]}"; do
-        for f in "${_FOCUS[@]}"; do
-            [ "$s" = "$f" ] && _FILTERED+=("$s") && break
-        done
-    done
-    SPIDERS=("${_FILTERED[@]}")
 fi
 
 # PRD backfill US-3.2: 4 spiders paralelos (vs 3). Combinado com
