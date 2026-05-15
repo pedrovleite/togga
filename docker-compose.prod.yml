@@ -70,6 +70,9 @@ services:
       ENVIRONMENT: production
       BETA_MODE: ${BETA_MODE}
       SESSION_EXPIRY_DAYS: ${SESSION_EXPIRY_DAYS}
+      # Story 4.4: kill-switch para delta-only. =0 força backfill clássico
+      # em todos os spiders. Mudar via scripts/disable-delta-only.sh.
+      DELTA_ONLY_ENABLED: ${DELTA_ONLY_ENABLED:-1}
     depends_on:
       db:
         condition: service_healthy
@@ -115,6 +118,7 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       MEILISEARCH_URL: http://meilisearch:7700
       MEILI_MASTER_KEY: ${MEILI_MASTER_KEY}
+      DELTA_ONLY_ENABLED: ${DELTA_ONLY_ENABLED:-1}
     depends_on:
       db:
         condition: service_healthy
