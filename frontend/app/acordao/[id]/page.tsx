@@ -104,7 +104,11 @@ export default async function AcordaoPage({
             </p>
           )}
         </div>
-        <div className="flex shrink-0 flex-wrap gap-2">
+        {/* Mobile: fila única de 4 ícones compactos (44×44).
+            sm+: grid 2×2 com botões equalizados (`sm:[&>*]:w-full`),
+            evita que processos longos (ex.: "00121/14.2BEAVR") sejam
+            empurrados para baixo de uma fila única de 4 labels grandes. */}
+        <div className="flex shrink-0 flex-wrap gap-2 sm:grid sm:grid-cols-2 sm:[&>*]:w-full">
           <SaveToCollection acordaoId={id} />
           <CiteButton acordao={acordao} />
           <DownloadButton acordao={acordao} />
