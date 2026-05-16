@@ -8,6 +8,7 @@ import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, EmailStr
 
+from coverage_eta import compute_eta, DEFAULT_MILESTONES
 from crawler_efficiency import compute_efficiency_metrics
 from dependencies import get_db, get_meili, require_admin
 from services.auth_service import hash_password
@@ -682,6 +683,95 @@ async def crawler_status(
         delta_only_enabled=delta_only_enabled,
         rate_24h=int(rate_row["rate_24h"]) if rate_row else 0,
         rate_7d_median=int(rate_row["rate_7d_median"]) if rate_row else 0,
+    )
+
+
+class EtaMilestone(BaseModel):
+    pct: int
+    eta_date: date | None = None
+    days_remaining: int | None = None
+    rate_used: str  # "3d" | "7d" | "14d" | "insufficient_data"
+    target_count: int
+    reached: bool
+
+
+class CoverageEta(BaseModel):
+    current_count: int
+    total_universe: int
+    current_coverage_pct: float
+    rate_3d: float | None = None
+    rate_7d: float | None = None
+    rate_14d: float | None = None
+    milestones: list[EtaMilestone]
+
+
+@router.get("/crawler/eta", response_model=CoverageEta)
+async def crawler_eta(
+    admin: dict = Depends(require_admin),
+    db: asyncpg.Pool = Depends(get_db),
+) -> CoverageEta:
+    """Story 3.2: ETA para 50/80/100% de cobertura.
+
+    Universe agora soma `tribunal_source_universe` (Story 5.1) — TC oficial
+    incluído. Rates calculados em rolling windows com `criado_em` em UTC
+    para evitar offsets vs Python.
+    """
+    has_source_universe = await db.fetchval(
+        "SELECT to_regclass('public.tribunal_source_universe') IS NOT NULL"
+    )
+    if has_source_universe:
+        universe = await db.fetchval(
+            "SELECT COALESCE(SUM(universe_size), 0)::INT FROM tribunal_source_universe"
+        )
+    else:
+        universe = await db.fetchval(
+            "SELECT COALESCE(SUM(estimated_universe_size), 0)::INT FROM crawl_cursor "
+            "WHERE estimated_universe_size IS NOT NULL"
+        )
+
+    current = await db.fetchval(
+        "SELECT COUNT(*) FROM acordaos WHERE removed_at IS NULL"
+    ) or 0
+
+    # Rates: novos/dia ponderado por janela. SQL devolve total/janela
+    # como float para aritmética limpa em Python.
+    rate_row = await db.fetchrow(
+        """
+        SELECT
+            COUNT(*) FILTER (
+                WHERE criado_em >= NOW() - INTERVAL '3 days'
+            )::FLOAT / 3.0 AS rate_3d,
+            COUNT(*) FILTER (
+                WHERE criado_em >= NOW() - INTERVAL '7 days'
+            )::FLOAT / 7.0 AS rate_7d,
+            COUNT(*) FILTER (
+                WHERE criado_em >= NOW() - INTERVAL '14 days'
+            )::FLOAT / 14.0 AS rate_14d
+        FROM acordaos
+        WHERE removed_at IS NULL
+          AND criado_em >= NOW() - INTERVAL '14 days'
+        """,
+    )
+
+    today = datetime.now(timezone.utc).date()
+    milestones = compute_eta(
+        current_count=current,
+        total_universe=universe or 0,
+        rate_3d=rate_row["rate_3d"] if rate_row else None,
+        rate_7d=rate_row["rate_7d"] if rate_row else None,
+        rate_14d=rate_row["rate_14d"] if rate_row else None,
+        today=today,
+    )
+
+    cov = (current / universe * 100) if universe else 0.0
+    return CoverageEta(
+        current_count=current,
+        total_universe=universe or 0,
+        current_coverage_pct=round(cov, 1),
+        rate_3d=rate_row["rate_3d"] if rate_row else None,
+        rate_7d=rate_row["rate_7d"] if rate_row else None,
+        rate_14d=rate_row["rate_14d"] if rate_row else None,
+        milestones=[EtaMilestone(**m.__dict__) for m in milestones],
     )
 
 
