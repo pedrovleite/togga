@@ -10,27 +10,34 @@ router = APIRouter()
 async def get_stats(db: asyncpg.Pool = Depends(get_db)) -> dict:
     """Return platform-wide statistics."""
     async with db.acquire() as conn:
-        total_acordaos = await conn.fetchval("SELECT COUNT(*) FROM acordaos")
+        # Soft-deleted (`removed_at IS NOT NULL`) é exclusão lógica feita
+        # quando o spider apanha 404/401 na fonte; não deve aparecer em
+        # nenhum count user-facing. Admin/crawler já filtra; sem este
+        # filtro a homepage divergia ~11 do admin (incidente 2026-05-16).
+        total_acordaos = await conn.fetchval(
+            "SELECT COUNT(*) FROM acordaos WHERE removed_at IS NULL"
+        )
 
         total_tribunais = await conn.fetchval(
-            "SELECT COUNT(DISTINCT tribunal) FROM acordaos"
+            "SELECT COUNT(DISTINCT tribunal) FROM acordaos WHERE removed_at IS NULL"
         )
 
         total_descritores = await conn.fetchval("SELECT COUNT(*) FROM descritores")
 
         total_relatores = await conn.fetchval(
-            "SELECT COUNT(DISTINCT relator) FROM acordaos WHERE relator IS NOT NULL AND relator != ''"
+            "SELECT COUNT(DISTINCT relator) FROM acordaos "
+            "WHERE relator IS NOT NULL AND relator != '' AND removed_at IS NULL"
         )
 
         ultimo_acordao = await conn.fetchval(
-            "SELECT MAX(data_sessao) FROM acordaos"
+            "SELECT MAX(data_sessao) FROM acordaos WHERE removed_at IS NULL"
         )
 
         acordaos_por_ano = await conn.fetch(
             """
             SELECT EXTRACT(YEAR FROM data_sessao)::int AS ano, COUNT(*) AS total
             FROM acordaos
-            WHERE data_sessao IS NOT NULL
+            WHERE data_sessao IS NOT NULL AND removed_at IS NULL
             GROUP BY ano
             ORDER BY ano DESC
             """
@@ -40,6 +47,7 @@ async def get_stats(db: asyncpg.Pool = Depends(get_db)) -> dict:
             """
             SELECT tribunal, COUNT(*) AS total
             FROM acordaos
+            WHERE removed_at IS NULL
             GROUP BY tribunal
             ORDER BY total DESC
             """
