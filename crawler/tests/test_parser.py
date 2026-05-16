@@ -310,3 +310,29 @@ class TestTCOfficialParser:
         formato do block_text (de \\n-separated para space-separated em
         inline + \\n em bloco)."""
         assert fixture_409_2026["relator"] == "Mariana Canotilho"
+
+    def test_word_soft_wrap_within_paragraph_flattened(self, fixture_409_2026):
+        """Páginas TC são exportadas do Word ("Microsoft Word 15
+        (filtered)") — o HTML tem `\\n` literais DENTRO do text content
+        de cada `<p>` (visual soft-wrap do source .docx). Estes devem
+        ser tratados como espaço (uma frase contínua), não como quebra
+        lógica."""
+        t = fixture_409_2026["texto_integral"]
+        # Frase do § 1 do Relatório que originalmente vinha partida em
+        # ~5 linhas dentro do <p> ("1. Um grupo de cinquenta e\num
+        # Deputados à Assembleia da República vem,\nao abrigo do…").
+        # Tem de ficar contínua agora.
+        assert "1. Um grupo de cinquenta e um Deputados à Assembleia da República" in t
+
+    def test_no_isolated_newlines_within_paragraphs(self, fixture_409_2026):
+        """Cada `\\n` isolado deve ser sempre seguido por outro `\\n`
+        (fim de parágrafo). Single `\\n` ao meio de prose é Word
+        soft-wrap não tratado."""
+        t = fixture_409_2026["texto_integral"]
+        # Conta `\n` que não fazem parte de `\n\n`.
+        import re
+        isolated = re.findall(r"(?<!\n)\n(?!\n)", t)
+        assert len(isolated) == 0, (
+            f"{len(isolated)} `\\n` isolados ainda presentes — soft-wrap"
+            " não foi totalmente tratado"
+        )
