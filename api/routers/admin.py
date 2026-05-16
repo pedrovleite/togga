@@ -365,6 +365,11 @@ class CrawlerStatus(BaseModel):
     # vermelho quando False. Lida directamente da env (a mesma que o
     # crawler usa em base_spider.py).
     delta_only_enabled: bool = True
+    # Story 3.3: ritmo de ingestão para o widget de drop alert.
+    # `rate_24h`: acórdãos novos nas últimas 24h.
+    # `rate_7d_median`: mediana diária dos 7 dias anteriores (não inclui hoje).
+    rate_24h: int = 0
+    rate_7d_median: int = 0
 
 
 @router.get("/logs/services", response_model=list[str])
@@ -642,6 +647,29 @@ async def crawler_status(
         os.environ.get("DELTA_ONLY_ENABLED", "1").strip() != "0"
     )
 
+    # Story 3.3: ritmo 24h + mediana 7d para widget de drop alert.
+    # Mesma query que `scripts/rate-check.sh` usa para o cron (espelho
+    # consistente entre UI e alerta).
+    rate_row = await db.fetchrow(
+        """
+        WITH daily AS (
+            SELECT DATE_TRUNC('day', criado_em AT TIME ZONE 'UTC')::DATE AS day,
+                   COUNT(*) AS n
+            FROM acordaos
+            WHERE removed_at IS NULL
+              AND criado_em >= NOW() - INTERVAL '8 days'
+            GROUP BY 1
+        )
+        SELECT
+            COALESCE((SELECT n FROM daily WHERE day = (NOW() AT TIME ZONE 'UTC')::DATE), 0) AS rate_24h,
+            COALESCE((
+                SELECT percentile_disc(0.5) WITHIN GROUP (ORDER BY n)
+                FROM daily
+                WHERE day < (NOW() AT TIME ZONE 'UTC')::DATE
+            )::int, 0) AS rate_7d_median
+        """,
+    )
+
     return CrawlerStatus(
         total_db=total_db,
         total_index_estimate=total_index,
@@ -652,6 +680,8 @@ async def crawler_status(
         last_overnight_log_mtime=log_mtime,
         last_overnight_log_size_bytes=log_size,
         delta_only_enabled=delta_only_enabled,
+        rate_24h=int(rate_row["rate_24h"]) if rate_row else 0,
+        rate_7d_median=int(rate_row["rate_7d_median"]) if rate_row else 0,
     )
 
 
