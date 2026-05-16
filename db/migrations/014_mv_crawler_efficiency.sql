@@ -9,11 +9,15 @@
 -- Janela: últimos 30 dias (basta para o admin UI mostrar 7d + 14d e
 -- mantém a view pequena: 11 tribunais × 30 dias ≈ 330 rows).
 
+-- `started_at` é TIMESTAMP sem tz; assumimos UTC consistentemente
+-- (container postgres tem TZ=UTC). Truncamos em UTC explícito para o
+-- API code (Python `datetime.now(timezone.utc).date()`) bater com o
+-- `day` aqui sem offsets.
 CREATE MATERIALIZED VIEW IF NOT EXISTS public.mv_crawler_efficiency AS
 SELECT
     tribunal,
     spider,
-    DATE_TRUNC('day', started_at)::DATE AS day,
+    DATE_TRUNC('day', started_at AT TIME ZONE 'UTC')::DATE AS day,
     SUM(inserts_new)::BIGINT           AS inserts_new,
     SUM(updates_changed)::BIGINT       AS updates_changed,
     SUM(updates_noop)::BIGINT          AS updates_noop,
@@ -32,7 +36,7 @@ SELECT
     COUNT(*)::INT AS runs
 FROM public.crawl_run_stats
 WHERE started_at >= NOW() - INTERVAL '30 days'
-GROUP BY tribunal, spider, DATE_TRUNC('day', started_at)::DATE;
+GROUP BY tribunal, spider, DATE_TRUNC('day', started_at AT TIME ZONE 'UTC')::DATE;
 
 -- Unique index obrigatório para `REFRESH MATERIALIZED VIEW CONCURRENTLY`.
 -- (tribunal, spider, day) é naturalmente único pela GROUP BY.

@@ -1,6 +1,6 @@
 import os
 from collections import deque
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -478,15 +478,23 @@ async def crawler_status(
     # da MV `mv_crawler_efficiency` (refrescada a cada 5min). Constrói
     # sparkline + média ponderada 7d. Se a MV ainda não foi refrescada,
     # `efficiency_rows` será vazia — campos ficam None/[] sem rebentar.
-    today = datetime.utcnow().date()
-    day_range_14 = [today - timedelta(days=i) for i in range(13, -1, -1)]
+    # SUM agrega múltiplos spiders por tribunal — relevante para TC que
+    # tem `tc_spider` (DGSI legacy) e `tc_official_spider`.
+    today = datetime.now(timezone.utc).date()
     try:
         eff_rows = await db.fetch(
             """
-            SELECT tribunal, day, inserts_new, updates_changed,
-                   updates_noop, skipped, pct_util, scraped
+            SELECT tribunal, day,
+                   SUM(inserts_new)::BIGINT AS inserts_new,
+                   SUM(updates_changed)::BIGINT AS updates_changed,
+                   SUM(scraped)::BIGINT AS scraped,
+                   CASE WHEN SUM(scraped) = 0 THEN NULL
+                        ELSE SUM(inserts_new + updates_changed)::FLOAT
+                             / SUM(scraped)
+                   END AS pct_util
             FROM mv_crawler_efficiency
-            WHERE day >= CURRENT_DATE - INTERVAL '14 days'
+            WHERE day >= (NOW() AT TIME ZONE 'UTC')::DATE - INTERVAL '14 days'
+            GROUP BY tribunal, day
             """,
         )
     except asyncpg.PostgresError:
