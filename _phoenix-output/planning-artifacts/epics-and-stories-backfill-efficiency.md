@@ -478,7 +478,7 @@ Após entrega das Stories 1.x + 2.x + 3.1 + 4.4, a UI de `/admin/crawler` revelo
 
 ---
 
-### Story 5.4: 18 watchdog kills hoje — alta taxa de `CLOSESPIDER_TIMEOUT`
+### Story 5.4: 18 watchdog kills hoje — investigado, é capacity issue durante TC backfill
 
 **As a** operador, **I want** entender por que 18 spiders foram mortos pelo watchdog hoje (vs. 0-2/dia em runs normais), **so that** decido se é regressão do delta-only ou tuning normal de timeouts.
 
@@ -486,15 +486,46 @@ Após entrega das Stories 1.x + 2.x + 3.1 + 4.4, a UI de `/admin/crawler` revelo
 - Card "Watchdog kills (hoje)": **18**
 - Baseline esperada (do PRD): 0-2/dia em runs saudáveis.
 
-**Acceptance Criteria:**
-- [ ] Given uma sessão de investigação, when leio `/host-logs/togga/overnight-2026-05-16.log`, then identifico que spiders foram mortos e em que fase (idle waiting, parsing, throttled).
-- [ ] Given a investigação, when correlaciono com `crawl_run_stats`, then identifico se kills estão concentrados em spiders em backfill (sinal de DOWNLOAD_DELAY alto demais) ou delta (sinal de bug no cursor).
-- [ ] Given um root cause identificado, then ou (a) ajusto `CLOSESPIDER_TIMEOUT` em runs de backfill OU (b) corrijo bug que provoca o stall.
-- [ ] Given após fix, when overnight 22h corre, then watchdog kills voltam a 0-2/dia.
+**Investigação 2026-05-16 (resultado):**
 
-**Complexity:** M
+Breakdown dos 18 kills por spider:
+- TCAS: 4 (stalled 279-281min!)
+- TRP, TRL, TRE, TRC, TCAN, STJ, STA: 2 cada (stalled 10min)
+
+Padrão temporal: **todos concentrados entre 00:00-01:00 UTC**, exactamente durante o **TC backfill 1999-2025** que correu 23:25-00:54 (1h29min). Os 4 kills de TCAS com 279min stall sugerem que a coluna `updated_at` ficou congelada porque o spider arrancou, fez 1-2 saves de cursor, e parou de progredir.
+
+**Root cause:** capacity issue. O overnight crawl 22h:00 lançou 11 spiders em paralelo (4 slots) AO MESMO TEMPO que o TC backfill estava no peak. DGSI e DB ficaram saturados → spiders DGSI fizeram requests muito lentos → cursor parou de avançar → watchdog matou após 10 min.
+
+**Conclusão:** não é bug nem regressão do delta-only. É concurrency. Validação no próximo overnight (00:00 UTC amanhã, sem TC backfill activo) — esperado voltar a 0-2 kills/dia.
+
+**Acceptance Criteria (marcados após investigação):**
+- [x] Identificar spiders mortos e correlação temporal — concentrados em 00:00-01:00 UTC durante TC backfill.
+- [x] Confirmar que não é regressão do delta-only — Story 5.2 (cursor_start) foi merge só após estes kills; runs delta-mode não foram afectadas.
+- [x] Identificar root cause: capacity contention TC backfill ↔ overnight DGSI.
+- [ ] Validar baseline volta a 0-2/dia no próximo overnight (testar quando deploy 5.2 estiver em prod e sem TC backfill activo).
+
+**Story de follow-up (registada como 5.5):** TC backfill deve adquirir lock exclusivo dos slots overnight enquanto corre, OU correr em janela horária separada.
+
+**Complexity:** M (investigation done; remediation em 5.5)
 **Dependencies:** 4.3 (watchdog implementado)
 **Refs:** Evidência empírica 2026-05-16.
+
+---
+
+### Story 5.5: TC backfill scheduling exclusive vs overnight crawl
+
+**As a** operador, **I want** o TC backfill 1999-2025 não correr em concorrência com o overnight crawl, **so that** os 11 spiders DGSI não ficam mortos pelo watchdog por saturação de DGSI/DB.
+
+**Acceptance Criteria:**
+- [ ] Given o worker `scripts/tc-backfill-worker.sh`, when arranca um job, then verifica se há container `togga-overnight-*` activo; se sim, exit silenciosamente (próximo tick a cada 5min tenta de novo).
+- [ ] Given o cron `togga-tc-backfill-worker` (5 min), when tenta apanhar job mas overnight está activo, then log info "skipped: overnight running".
+- [ ] Given documentação, then `docs/docs/deploy/runbook-tc-backfill.md` explica que TC backfill agendado roda automaticamente entre 02h-05h UTC (após overnight, antes de daily-update).
+- [ ] Given a alternativa de scheduling: cron do worker passa a `*/5 2-5 * * *` (apenas 02-05 UTC) em vez de `*/5 * * * *`. Operadores podem disparar manualmente em qualquer momento.
+- [ ] Given tests, then cobrem: worker detecta overnight container e exits; cron expression valida.
+
+**Complexity:** S
+**Dependencies:** 2.1, 2.2 (TC backfill worker)
+**Refs:** Investigação Story 5.4 — 2026-05-16.
 
 ---
 
