@@ -31,6 +31,8 @@ interface TribunalStatus {
   last_run_stats: TribunalRunStats | null;
   mode: "delta" | "backfill";
   cursor_start: number | null;
+  pct_util_7d: number | null;
+  sparkline_14d: (number | null)[];
 }
 
 interface CrawlerStatus {
@@ -56,6 +58,42 @@ function fmtAge(min: number | null): string {
   if (min < 60) return `${min}m`;
   if (min < 1440) return `${Math.floor(min / 60)}h${min % 60}m`;
   return `${Math.floor(min / 1440)}d`;
+}
+
+// Story 3.1: sparkline inline SVG. 14 valores 0..1 ou null.
+// Width fixa (60px), height 16px. Cor amber se algum dia <30%.
+function Sparkline({ values }: { values: (number | null)[] }) {
+  if (values.length === 0) return <span className="text-neutral-400">—</span>;
+  const W = 60;
+  const H = 16;
+  const n = values.length;
+  const step = n > 1 ? W / (n - 1) : 0;
+  const pts: string[] = [];
+  values.forEach((v, i) => {
+    if (v == null) return;
+    const x = i * step;
+    // Invertido (y=0 é topo no SVG): 1.0 → topo, 0 → fundo
+    const y = H - v * H;
+    pts.push(`${x.toFixed(1)},${y.toFixed(1)}`);
+  });
+  const hasLow = values.some((v) => v != null && v < 0.3);
+  const stroke = hasLow ? "rgb(217 119 6)" : "rgb(34 197 94)"; // amber-600 / green-500
+  return (
+    <svg
+      width={W}
+      height={H}
+      viewBox={`0 0 ${W} ${H}`}
+      className="inline-block align-middle"
+      aria-hidden="true"
+    >
+      {pts.length > 1 && (
+        <polyline points={pts.join(" ")} fill="none" stroke={stroke} strokeWidth="1.5" />
+      )}
+      {pts.length === 1 && (
+        <circle cx={pts[0].split(",")[0]} cy={pts[0].split(",")[1]} r="1.5" fill={stroke} />
+      )}
+    </svg>
+  );
 }
 
 export default function CrawlerStatusPage() {
@@ -188,6 +226,12 @@ export default function CrawlerStatusPage() {
                     <th className="py-2 pr-2 text-right">Cobertura</th>
                     <th className="py-2 pr-2 text-right">Cursor</th>
                     <th className="py-2 pr-2">Modo</th>
+                    <th
+                      className="py-2 pr-2"
+                      title="Útil = (inserts_new + updates_changed) / scraped — média ponderada dos últimos 7 dias. Sparkline mostra 14 dias."
+                    >
+                      Útil 7d
+                    </th>
                     <th className="py-2 pr-2 text-right" title="Inserts novos da última run (trabalho útil)">Novos</th>
                     <th className="py-2 pr-2 text-right" title="UPDATEs no-op da última run (trabalho desperdiçado)">Inúteis</th>
                     <th className="py-2 pr-2">Last run</th>
@@ -238,6 +282,37 @@ export default function CrawlerStatusPage() {
                             🟢 backfill
                           </span>
                         )}
+                      </td>
+                      <td
+                        className={
+                          "py-2 pr-2 " +
+                          (t.pct_util_7d !== null && t.pct_util_7d < 0.3
+                            ? "bg-amber-50/60 dark:bg-amber-950/30"
+                            : "")
+                        }
+                        title={
+                          t.pct_util_7d !== null && t.pct_util_7d < 0.3
+                            ? "candidato a delta-only — pouco trabalho útil"
+                            : "fracção útil dos últimos 7 dias"
+                        }
+                      >
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={
+                              "tabular-nums text-xs " +
+                              (t.pct_util_7d == null
+                                ? "text-neutral-400"
+                                : t.pct_util_7d < 0.3
+                                ? "font-semibold text-amber-700 dark:text-amber-400"
+                                : "text-neutral-700 dark:text-neutral-300")
+                            }
+                          >
+                            {t.pct_util_7d == null
+                              ? "—"
+                              : `${(t.pct_util_7d * 100).toFixed(0)}%`}
+                          </span>
+                          <Sparkline values={t.sparkline_14d} />
+                        </div>
                       </td>
                       <td className="py-2 pr-2 text-right tabular-nums">
                         {t.last_run_stats ? (

@@ -1,6 +1,6 @@
 import os
 from collections import deque
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -8,6 +8,7 @@ import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, EmailStr
 
+from crawler_efficiency import compute_efficiency_metrics
 from dependencies import get_db, get_meili, require_admin
 from services.auth_service import hash_password
 
@@ -343,6 +344,12 @@ class TribunalStatus(BaseModel):
     # mexer no `DELTA_ONLY_ENABLED` env.
     mode: str = "backfill"
     cursor_start: int | None = None  # onde a próxima run começa (depende do mode)
+    # Story 3.1: trabalho útil (inserts_new + updates_changed) /
+    # scraped, agregado por dia. `pct_util_7d` é a média ponderada
+    # dos últimos 7 dias (None se não houve runs). `sparkline_14d`
+    # tem 14 entradas (oldest first), `None` para dias sem runs.
+    pct_util_7d: float | None = None
+    sparkline_14d: list[float | None] = []
 
 
 class CrawlerStatus(BaseModel):
@@ -467,6 +474,37 @@ async def crawler_status(
             "finish_reason": r["finish_reason"],
         }
 
+    # Story 3.1: pct_util por (tribunal, dia) dos últimos 14 dias, vem
+    # da MV `mv_crawler_efficiency` (refrescada a cada 5min). Constrói
+    # sparkline + média ponderada 7d. Se a MV ainda não foi refrescada,
+    # `efficiency_rows` será vazia — campos ficam None/[] sem rebentar.
+    # SUM agrega múltiplos spiders por tribunal — relevante para TC que
+    # tem `tc_spider` (DGSI legacy) e `tc_official_spider`.
+    today = datetime.now(timezone.utc).date()
+    try:
+        eff_rows = await db.fetch(
+            """
+            SELECT tribunal, day,
+                   SUM(inserts_new)::BIGINT AS inserts_new,
+                   SUM(updates_changed)::BIGINT AS updates_changed,
+                   SUM(scraped)::BIGINT AS scraped,
+                   CASE WHEN SUM(scraped) = 0 THEN NULL
+                        ELSE SUM(inserts_new + updates_changed)::FLOAT
+                             / SUM(scraped)
+                   END AS pct_util
+            FROM mv_crawler_efficiency
+            WHERE day >= (NOW() AT TIME ZONE 'UTC')::DATE - INTERVAL '14 days'
+            GROUP BY tribunal, day
+            """,
+        )
+    except asyncpg.PostgresError:
+        # MV ainda não criada (deploy intermédio entre migration e
+        # primeiro refresh) — degrade graceful.
+        eff_rows = []
+    eff_by_tribunal: dict[str, dict] = {}
+    for er in eff_rows:
+        eff_by_tribunal.setdefault(er["tribunal"], {})[er["day"]] = er
+
     # PRD backfill-efficiency Story 1.3 — mode é derivado a cada read.
     # Lê env DELTA_ONLY_ENABLED para reflectir kill-switch sem reiniciar.
     delta_enabled = os.environ.get("DELTA_ONLY_ENABLED", "1").strip() != "0"
@@ -518,6 +556,11 @@ async def crawler_status(
             mode = "backfill"
             cursor_start = last_start
 
+        # Story 3.1: sparkline 14d + média ponderada 7d via função pura.
+        sparkline_14d, pct_util_7d = compute_efficiency_metrics(
+            eff_by_tribunal.get(r["tribunal"], {}), today
+        )
+
         tribunais.append(TribunalStatus(
             tribunal=r["tribunal"],
             db_count=db_count,
@@ -533,6 +576,8 @@ async def crawler_status(
             last_run_stats=last_run,
             mode=mode,
             cursor_start=cursor_start,
+            pct_util_7d=pct_util_7d,
+            sparkline_14d=sparkline_14d,
         ))
         total_db += db_count
         total_index += idx_est
