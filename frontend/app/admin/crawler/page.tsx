@@ -49,6 +49,14 @@ interface CrawlerStatus {
   rate_7d_median: number;
 }
 
+interface Freshness {
+  p50_hours: number | null;
+  p95_hours: number | null;
+  p99_hours: number | null;
+  sample_size: number;
+  window_days: number;
+}
+
 interface MonthlyRescanStatus {
   last_run_at: string | null;
   duration_sec: number | null;
@@ -156,6 +164,7 @@ export default function CrawlerStatusPage() {
   const [data, setData] = useState<CrawlerStatus | null>(null);
   const [eta, setEta] = useState<CoverageEta | null>(null);
   const [rescan, setRescan] = useState<MonthlyRescanStatus | null>(null);
+  const [freshness, setFreshness] = useState<Freshness | null>(null);
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -181,6 +190,10 @@ export default function CrawlerStatusPage() {
     fetch(`${API_URL}/admin/crawler/monthly-rescan-status`, { credentials: "include" })
       .then(async (r) => (r.ok ? r.json() : null))
       .then((d) => d && setRescan(d))
+      .catch(() => {});
+    fetch(`${API_URL}/admin/crawler/freshness`, { credentials: "include" })
+      .then(async (r) => (r.ok ? r.json() : null))
+      .then((d) => d && setFreshness(d))
       .catch(() => {});
     fetch(`${API_URL}/admin/crawler-status`, { credentials: "include" })
       .then(async (r) => {
@@ -378,6 +391,37 @@ export default function CrawlerStatusPage() {
                     </span>
                   )}
                 </div>
+              </section>
+            );
+          })()}
+
+          {/* Story 3.4: latência publicação→DB p95 */}
+          {freshness && freshness.sample_size > 0 && (() => {
+            const p95 = freshness.p95_hours ?? 0;
+            const target = 24;
+            const color =
+              p95 < target
+                ? "text-green-600 dark:text-green-400"
+                : p95 < target * 2
+                ? "text-amber-600 dark:text-amber-400"
+                : "text-red-600 dark:text-red-400";
+            return (
+              <section
+                className="mt-4 rounded-xl border border-neutral-200 bg-neutral-50/50 p-4 dark:border-neutral-800 dark:bg-neutral-900/50"
+                title={`p50=${freshness.p50_hours}h · p99=${freshness.p99_hours}h · n=${freshness.sample_size} acórdãos (últimos 7d, apenas delta mode)`}
+              >
+                <p className="text-xs uppercase tracking-wider text-neutral-400">
+                  Latência publicação → DB (p95, últimos 7d)
+                </p>
+                <p className={`mt-1 text-2xl font-bold tabular-nums ${color}`}>
+                  {p95.toFixed(1)}h{" "}
+                  <span className="text-base font-normal text-neutral-500">
+                    / target &lt; {target}h (NFR-1)
+                  </span>
+                </p>
+                <p className="mt-1 text-xs text-neutral-500">
+                  p50 {freshness.p50_hours?.toFixed(1)}h · p99 {freshness.p99_hours?.toFixed(1)}h · n={freshness.sample_size}
+                </p>
               </section>
             );
           })()}

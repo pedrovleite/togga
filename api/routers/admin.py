@@ -776,6 +776,46 @@ async def crawler_eta(
     )
 
 
+class Freshness(BaseModel):
+    p50_hours: float | None = None
+    p95_hours: float | None = None
+    p99_hours: float | None = None
+    sample_size: int = 0
+    window_days: int = 7
+
+
+@router.get("/crawler/freshness", response_model=Freshness)
+async def crawler_freshness(
+    admin: dict = Depends(require_admin),
+    db: asyncpg.Pool = Depends(get_db),
+) -> Freshness:
+    """Story 3.4: percentis de `ingestion_lag_seconds` últimos 7 dias.
+
+    Só conta items com lag registado (delta mode). NFR-1: target p95 < 24h.
+    """
+    row = await db.fetchrow(
+        """
+        SELECT
+            COUNT(*) AS n,
+            PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY ingestion_lag_seconds) AS p50,
+            PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY ingestion_lag_seconds) AS p95,
+            PERCENTILE_CONT(0.99) WITHIN GROUP (ORDER BY ingestion_lag_seconds) AS p99
+        FROM acordaos
+        WHERE criado_em >= NOW() - INTERVAL '7 days'
+          AND ingestion_lag_seconds IS NOT NULL
+        """,
+    )
+    n = int(row["n"]) if row and row["n"] else 0
+    if n == 0:
+        return Freshness()
+    return Freshness(
+        p50_hours=round(float(row["p50"]) / 3600.0, 1),
+        p95_hours=round(float(row["p95"]) / 3600.0, 1),
+        p99_hours=round(float(row["p99"]) / 3600.0, 1),
+        sample_size=n,
+    )
+
+
 class MonthlyRescanStatus(BaseModel):
     last_run_at: datetime | None = None
     duration_sec: int | None = None
