@@ -30,6 +30,19 @@ if ! flock -n 9; then
     exit 0
 fi
 
+# Gate vs overnight tc_official: ambos escrevem em `acordaos` para os
+# mesmos items TC e provocam DeadlockDetected em PG (32 ocorrências
+# observadas em 2026-05-16). O cron semanal é idempotente — se skippar
+# uma semana, recupera na próxima. Override em emergência via
+# `TC_DESCRITORES_FORCE=1`.
+if [ "${TC_DESCRITORES_FORCE:-0}" != "1" ]; then
+    OVERNIGHT_TC=$(docker ps --filter "name=togga-overnight-tc_official" --format '{{.Names}}' 2>/dev/null | head -1)
+    if [ -n "$OVERNIGHT_TC" ]; then
+        log "$(date) skipped: overnight tc_official running ($OVERNIGHT_TC) — TC descritores chain awaits clear window"
+        exit 0
+    fi
+fi
+
 cd /opt/togga
 
 log "=== $(date) TC descritores backfill start ==="
