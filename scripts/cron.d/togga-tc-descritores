@@ -1,0 +1,18 @@
+# /etc/cron.d/togga-tc-descritores
+#
+# Pass 2 do TC oficial: reverse-index dos descritores (~90min).
+# Idempotente, com lock dedicado + gate vs overnight tc_official (PR #100).
+#
+# Instalação:
+#   sudo cp scripts/cron.d/togga-tc-descritores /etc/cron.d/
+#   sudo chmod 644 /etc/cron.d/togga-tc-descritores
+
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# Terça 03h00 UTC (PRD review 2026-05-16 — Intermediate A: liberta o
+# weekend, onde MAX_PARALLEL=6 dedica capacidade ao backfill base).
+# Cai entre overnight 00:00 (acaba ~05:00) e overnight 06:00 — overlap
+# de ~2h com 00:00 mas o gate de PR #100 protege se tc_official slot
+# estiver activo.
+0 3 * * 2 root /opt/togga/scripts/tc-descritores-weekly.sh >> /var/log/togga-tc-descritores.log 2>&1

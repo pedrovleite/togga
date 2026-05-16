@@ -13,6 +13,8 @@
 SHELL=/bin/bash
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
-# Domingo 03:00 UTC. Não colide com overnight (00/06/12/18) nem com
-# tc-descritores-weekly (sábado 04:00).
-0 3 * * 0 root /opt/togga/scripts/universe-discover-weekly.sh >> /var/log/togga-universe-discover.log 2>&1
+# Quinta 03:00 UTC (PRD review 2026-05-16 — Intermediate A: liberta o
+# weekend para backfill com MAX_PARALLEL=6).
+# Não colide com overnight (00/06/12/18) nem com tc-descritores
+# semanal (terça 03:00) — runs em dias diferentes.
+0 3 * * 4 root /opt/togga/scripts/universe-discover-weekly.sh >> /var/log/togga-universe-discover.log 2>&1
