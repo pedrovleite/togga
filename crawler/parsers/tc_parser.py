@@ -27,7 +27,7 @@ import logging
 import re
 from typing import Optional
 
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, NavigableString
 
 from parsers.encoding_utils import decode_response
 from parsers.normalizers import normalize_relator
@@ -71,6 +71,44 @@ _RE_SECCAO = re.compile(
     r"\b(Plen[áa]rio|[123][ªa]\s*Sec[çc][ãa]o)\b",
     re.IGNORECASE,
 )
+
+
+# Tags HTML que representam quebras de parágrafo / linha. BS4
+# `get_text(sep)` insere `sep` entre TODOS os text nodes — incluindo
+# entre `<span>`/`<b>`/`<i>` inline — partindo frases ao meio
+# ("Relator: Conselheiro\nJosé Eduardo Figueiredo Dias"). Marcamos
+# explicitamente fronteiras de bloco antes de flatten com espaço.
+_BLOCK_TAGS = (
+    "p", "div", "h1", "h2", "h3", "h4", "h5", "h6",
+    "li", "blockquote", "pre", "tr",
+)
+
+
+def _extract_block_text(block) -> str:
+    """Devolve texto preservando fronteiras de parágrafo.
+
+    Estratégia: inserir `\\n` antes/depois de tags de bloco e converter
+    `<br>` em `\\n` literal, então `get_text(' ')` flatten inline com
+    espaço. Run de horizontal whitespace é colapsado para 1 espaço; 3+
+    newlines colapsam para 2 (parágrafo).
+
+    NOTA: muta o `block` (insere NavigableString nas fronteiras). O
+    chamador não deve reutilizar o `block` depois desta chamada — usar
+    sempre o texto devolvido.
+    """
+    for br in block.find_all("br"):
+        br.replace_with("\n")
+    for tag in block.find_all(_BLOCK_TAGS):
+        tag.insert(0, NavigableString("\n"))
+        tag.append(NavigableString("\n"))
+    text = block.get_text(" ", strip=False)
+    # NBSP e tabs viram espaço; runs de espaço colapsam.
+    text = re.sub(r"[ \t\xa0]+", " ", text)
+    # Trim trailing/leading whitespace em cada linha.
+    text = re.sub(r" *\n *", "\n", text)
+    # Colapsar 3+ newlines em 2 (1 linha em branco = separador de parágrafo).
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text.strip()
 
 
 def _compute_hash(data: dict) -> str:
@@ -122,7 +160,7 @@ def parse_tc_acordao(raw_body: bytes, url: str) -> Optional[dict]:
         logger.warning("TC %s: sem div.textoacordao — saltando.", url)
         return None
 
-    block_text = block.get_text("\n", strip=True)
+    block_text = _extract_block_text(block)
 
     data = {
         "tribunal": "TC",
