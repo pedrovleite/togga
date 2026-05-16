@@ -1,0 +1,25 @@
+# /etc/cron.d/togga-overnight
+#
+# Backfill paralelo principal. Cobre todos os spiders DGSI por staleness
+# ascendente (Story 11.x do épico de crawl efficiency).
+#
+# Instalação:
+#   sudo cp scripts/cron.d/togga-overnight /etc/cron.d/
+#   sudo chmod 644 /etc/cron.d/togga-overnight
+
+HC_PING_URL=https://hc-ping.com/5b1f4d00-48ed-4a6b-bb87-9398b2e7da4b
+OVERNIGHT_HOURS=5
+
+# Intermediate A (PRD review 2026-05-16): weekend bumps MAX_PARALLEL
+# de 4 → 6. Ingestão weekday em média 10-15k/dia, weekend 5-8k/dia
+# (DGSI publica menos sex-sáb-dom). VPS (4 vCPU, 7.6GB RAM, 5.5GB free)
+# tem folga: spiders são I/O-bound a 2s/req, 6 paralelos = 3 req/s
+# agregados, longe de saturar. Os crons competidores
+# `togga-tc-descritores` e `togga-universe-discover` foram movidos
+# para meio-de-semana para libertar bandwidth no weekend.
+
+# Weekday (Mon=1..Fri=5): 4 slots × 5h × 4 paralelos.
+0 0,6,12,18 * * 1-5 root OVERNIGHT_HOURS=5 MAX_PARALLEL=4 /opt/togga/scripts/overnight-crawl.sh >> /var/log/togga-overnight.log 2>&1
+
+# Weekend (Sat=6, Sun=0): mesma cadência, 6 paralelos.
+0 0,6,12,18 * * 6,0 root OVERNIGHT_HOURS=5 MAX_PARALLEL=6 /opt/togga/scripts/overnight-crawl.sh >> /var/log/togga-overnight.log 2>&1
