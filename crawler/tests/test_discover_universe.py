@@ -140,3 +140,60 @@ class TestDiscoverFor:
         with patch.object(discover_universe, "probe_index_count", return_value=99):
             old, new, action = discover_universe.discover_for(conn, cfg, dry_run=False)
         assert action == "skip_no_row"
+
+
+# ---------------- Story 5.1: TC oficial probe ----------------
+
+
+class TestProbeTcOfficial:
+    def test_parses_total_count_from_grid(self):
+        html = '<span class="gridTotalRowCount">Resultado da pesquisa: 29225 registos.</span>'
+        with patch.object(discover_universe.requests, "post") as mock_post:
+            mock_post.return_value.status_code = 200
+            mock_post.return_value.text = html
+            n = discover_universe.probe_tc_official_universe()
+        assert n == 29225
+
+    def test_handles_thousands_separator(self):
+        """O site pode renderizar '29.225 registos' (locale PT)."""
+        html = 'Resultado da pesquisa: 29.225 registos.'
+        with patch.object(discover_universe.requests, "post") as mock_post:
+            mock_post.return_value.status_code = 200
+            mock_post.return_value.text = html
+            n = discover_universe.probe_tc_official_universe()
+        assert n == 29225
+
+    def test_returns_zero_on_http_error(self):
+        with patch.object(discover_universe.requests, "post") as mock_post:
+            mock_post.return_value.status_code = 503
+            mock_post.return_value.text = ""
+            n = discover_universe.probe_tc_official_universe()
+        assert n == 0
+
+    def test_returns_zero_when_regex_misses(self):
+        """Mudança no formato do site → não rebenta, mantém valor anterior."""
+        with patch.object(discover_universe.requests, "post") as mock_post:
+            mock_post.return_value.status_code = 200
+            mock_post.return_value.text = "<html>some other format</html>"
+            n = discover_universe.probe_tc_official_universe()
+        assert n == 0
+
+
+class TestUpsertSourceUniverse:
+    def test_dry_run_does_not_write(self):
+        conn = MagicMock()
+        discover_universe.upsert_source_universe(conn, "TC", "tc_official", 29225, dry_run=True)
+        conn.cursor.assert_not_called()
+        conn.commit.assert_not_called()
+
+    def test_writes_insert_on_conflict(self):
+        conn = MagicMock()
+        cur = MagicMock()
+        conn.cursor.return_value.__enter__.return_value = cur
+        discover_universe.upsert_source_universe(conn, "TC", "tc_official", 29225, dry_run=False)
+        # SQL chamado, commit chamado
+        cur.execute.assert_called_once()
+        sql = cur.execute.call_args[0][0]
+        assert "ON CONFLICT (tribunal, source) DO UPDATE" in sql
+        assert "GREATEST" in sql  # nunca desce
+        conn.commit.assert_called_once()
