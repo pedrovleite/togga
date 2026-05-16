@@ -55,6 +55,11 @@ class PostgresPipeline:
         }
         import datetime as _dt
         self._started_at = _dt.datetime.utcnow()
+        # Story 4.5: env activada pelo monthly-full-rescan.sh para que o
+        # pipeline marque `acordaos.last_changed_in_rescan = NOW()` em
+        # qualquer outcome=updates_changed. Permite auditar edições
+        # retroactivas que o delta-only iria ignorar.
+        self._monthly_rescan = os.environ.get("MONTHLY_RESCAN", "0") == "1"
 
     def open_spider(self, spider):
         database_url = os.environ.get("DATABASE_URL")
@@ -319,7 +324,17 @@ class PostgresPipeline:
         row = self.cursor.fetchone()
         if row is None:
             return "updates_noop"
-        return "inserts_new" if row[0] else "updates_changed"
+        outcome = "inserts_new" if row[0] else "updates_changed"
+        # Story 4.5: flagar updates_changed durante a rescan mensal para
+        # auditoria de edições retroactivas. Query barata (PK lookup);
+        # só corre quando ambas as condições activas.
+        if outcome == "updates_changed" and self._monthly_rescan:
+            self.cursor.execute(
+                "UPDATE acordaos SET last_changed_in_rescan = NOW() "
+                "WHERE tribunal = %s AND processo = %s",
+                (item.get("tribunal"), item.get("processo")),
+            )
+        return outcome
 
     # Sentinela: se um descritor exceder este tamanho, o mais provável é
     # que o parser não conseguiu separar os descritores (HTML do tribunal

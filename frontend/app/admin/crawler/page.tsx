@@ -49,6 +49,13 @@ interface CrawlerStatus {
   rate_7d_median: number;
 }
 
+interface MonthlyRescanStatus {
+  last_run_at: string | null;
+  duration_sec: number | null;
+  inserts_recovered: number | null;
+  changed_flagged: number | null;
+}
+
 interface EtaMilestone {
   pct: number;
   eta_date: string | null;
@@ -148,6 +155,7 @@ export default function CrawlerStatusPage() {
   const [allowed, setAllowed] = useState(false);
   const [data, setData] = useState<CrawlerStatus | null>(null);
   const [eta, setEta] = useState<CoverageEta | null>(null);
+  const [rescan, setRescan] = useState<MonthlyRescanStatus | null>(null);
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -169,6 +177,10 @@ export default function CrawlerStatusPage() {
     fetch(`${API_URL}/admin/crawler/eta`, { credentials: "include" })
       .then(async (r) => (r.ok ? r.json() : null))
       .then((d) => d && setEta(d))
+      .catch(() => {});
+    fetch(`${API_URL}/admin/crawler/monthly-rescan-status`, { credentials: "include" })
+      .then(async (r) => (r.ok ? r.json() : null))
+      .then((d) => d && setRescan(d))
       .catch(() => {});
     fetch(`${API_URL}/admin/crawler-status`, { credentials: "include" })
       .then(async (r) => {
@@ -369,6 +381,33 @@ export default function CrawlerStatusPage() {
               </section>
             );
           })()}
+
+          {/* Story 4.5: última monthly full re-scan */}
+          {rescan && (
+            <p className="mt-4 text-xs text-neutral-500">
+              {rescan.last_run_at ? (
+                <>
+                  Última rescan mensal: <span className="font-mono">{fmtDate(rescan.last_run_at)}</span>
+                  {" "}— recuperou{" "}
+                  <span className="font-semibold text-foreground">
+                    {rescan.inserts_recovered?.toLocaleString("pt-PT") ?? 0}
+                  </span>{" "}
+                  acórdãos novos, flagou{" "}
+                  <span className="font-semibold text-foreground">
+                    {rescan.changed_flagged?.toLocaleString("pt-PT") ?? 0}
+                  </span>{" "}
+                  modificações retroactivas
+                  {rescan.duration_sec && (
+                    <span className="text-neutral-400">
+                      {" "}· {Math.round(rescan.duration_sec / 60)} min
+                    </span>
+                  )}
+                </>
+              ) : (
+                <>Última rescan mensal: <span className="text-neutral-400">ainda não correu</span> (cron 1º dia mês 02h UTC)</>
+              )}
+            </p>
+          )}
 
           <section className="mt-8">
             <h2 className="text-sm font-semibold uppercase tracking-wider text-neutral-400">
