@@ -344,6 +344,7 @@ class BaseDGSISpider(scrapy.Spider):
             self._initial_start = 1
             self._max_start_seen = 1
             self._max_start_any_phase = 1
+            self.crawl_mode = "delta"  # Story 3.4: regista ingestion_lag
             logger.info(
                 "%s: delta-only run — Start=1, cap %d page(s)",
                 self.tribunal, self._delta_pages_override,
@@ -363,6 +364,10 @@ class BaseDGSISpider(scrapy.Spider):
         cursor_start = cursor_info["cursor_start"]
         mode = cursor_info["mode"]
         had_full_pass = cursor_info["had_full_pass"]
+        # Story 3.4: expor `crawl_mode` ao pipeline para condicionar o
+        # cálculo de ingestion_lag_seconds (só em delta — em backfill o
+        # lag é artificial enorme).
+        self.crawl_mode = mode
 
         # Story 1.1: Phase continue corre em ambos os modos:
         #   - backfill: Start=last_start (avança o cursor)

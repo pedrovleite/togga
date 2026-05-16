@@ -176,7 +176,10 @@ class PostgresPipeline:
         # `conn.rollback()` no except matava até 49 acórdãos válidos.
         try:
             self.cursor.execute("SAVEPOINT item_save")
-            outcome = self._upsert_acordao(item)
+            # Story 3.4: passa crawl_mode para o upsert decidir se
+            # regista ingestion_lag. Default 'backfill' = não regista.
+            crawl_mode = getattr(spider, "crawl_mode", "backfill")
+            outcome = self._upsert_acordao(item, crawl_mode=crawl_mode)
             self._upsert_descritores(item)
             self.cursor.execute("RELEASE SAVEPOINT item_save")
             # outcome ∈ {"inserts_new","updates_changed","updates_noop",
@@ -226,7 +229,7 @@ class PostgresPipeline:
 
         return item
 
-    def _upsert_acordao(self, item):
+    def _upsert_acordao(self, item, crawl_mode="backfill"):
         """Insert or update an acordao. Only updates if the content hash differs.
 
         Returns: one of "inserts_new", "updates_changed", "updates_noop",
@@ -268,6 +271,26 @@ class PostgresPipeline:
         # de declarar source; novos spiders (ex.: tc_official) passam
         # explicitamente via item ou via SOURCE_OVERRIDE no spider.
         params.setdefault("source", "dgsi")
+        # Story 3.4: ingestion_lag só em delta mode (backfill apanha
+        # acórdãos antigos, lag artificial contamina p95). Calculado em
+        # Python para evitar branch SQL.
+        if crawl_mode == "delta" and params.get("data_sessao"):
+            try:
+                from datetime import datetime as _dt, timezone as _tz
+                if isinstance(params["data_sessao"], str):
+                    pub = _dt.fromisoformat(params["data_sessao"])
+                else:
+                    pub = _dt.combine(
+                        params["data_sessao"], _dt.min.time()
+                    )
+                if pub.tzinfo is None:
+                    pub = pub.replace(tzinfo=_tz.utc)
+                lag = int((_dt.now(_tz.utc) - pub).total_seconds())
+                params["ingestion_lag_seconds"] = max(lag, 0)
+            except (ValueError, TypeError):
+                params["ingestion_lag_seconds"] = None
+        else:
+            params["ingestion_lag_seconds"] = None
 
         self.cursor.execute(
             """
@@ -278,7 +301,7 @@ class PostgresPipeline:
                 texto_integral, url_original, doc_id, hash_conteudo,
                 legislacao_nacional, jurisprudencia_nacional,
                 legislacao_comunitaria, texto_integral_unavailable,
-                source
+                source, ingestion_lag_seconds
             ) VALUES (
                 %(tribunal)s, %(processo)s, %(data_sessao)s, %(relator)s,
                 %(votacao)s, %(meio_processual)s, %(decisao_resumo)s,
@@ -287,7 +310,8 @@ class PostgresPipeline:
                 %(texto_integral)s, %(url_original)s, %(doc_id)s,
                 %(hash_conteudo)s, %(legislacao_nacional)s,
                 %(jurisprudencia_nacional)s, %(legislacao_comunitaria)s,
-                %(texto_integral_unavailable)s, %(source)s
+                %(texto_integral_unavailable)s, %(source)s,
+                %(ingestion_lag_seconds)s
             )
             ON CONFLICT (tribunal, processo)
             DO UPDATE SET
