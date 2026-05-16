@@ -129,6 +129,22 @@ class TestDeltaModeSafety:
         assert mode == "backfill"
         assert cursor_start == 62_381
 
+    def test_tcon_inherited_last_start_1_recovers_via_full_rescan(self):
+        """Story 5.2: TCON ficou com last_start=1 herdado da versão antiga
+        do cursor reset. Em delta mode, cursor_start = max(0, 1 - 500) = 0.
+
+        O spider arranca em Start=0 (após o fix do request emit), faz
+        scan completo, persiste max_seen ≈ universe_size. Próxima run
+        já entra em delta normal (last_start - LOOKBACK).
+        """
+        cursor_start, mode = compute_cursor_mode(
+            last_start=1,
+            coverage_pct=97.9,
+            had_full_pass=True,
+        )
+        assert mode == "delta"
+        assert cursor_start == 0  # clamp em zero, garantia de recovery
+
 
 class TestEdgeCases:
     def test_lookback_does_not_go_negative(self):
