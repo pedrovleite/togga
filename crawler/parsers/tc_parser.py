@@ -87,27 +87,39 @@ _BLOCK_TAGS = (
 def _extract_block_text(block) -> str:
     """Devolve texto preservando fronteiras de parágrafo.
 
-    Estratégia: inserir `\\n` antes/depois de tags de bloco e converter
-    `<br>` em `\\n` literal, então `get_text(' ')` flatten inline com
-    espaço. Run de horizontal whitespace é colapsado para 1 espaço; 3+
-    newlines colapsam para 2 (parágrafo).
+    Páginas TC são HTML exportado do Word ("Microsoft Word 15 (filtered)")
+    — Word mete `\\n` literais DENTRO do text content (visual soft-wrap
+    do source .docx) e gera muitos `<p class="MsoNormal">` vazios para
+    espaço vertical. Estratégia em 3 passes:
+
+    1. `<br>` → `\\n` (mantemos como quebra forçada)
+    2. Marcadores `\\n\\n` antes/depois de cada tag de bloco
+       (`<p>`, `<div>`, `<li>`, etc.) — usamos 2 para distinguir
+       fronteira lógica dos soft-wraps do Word
+    3. Pós-processamento: NBSP/tabs/spaces colapsam; `\\n` isolado
+       (≠ marcador) → space (era soft-wrap); `\\n{3,}` → `\\n\\n`
 
     NOTA: muta o `block` (insere NavigableString nas fronteiras). O
     chamador não deve reutilizar o `block` depois desta chamada — usar
     sempre o texto devolvido.
     """
     for br in block.find_all("br"):
-        br.replace_with("\n")
+        br.replace_with("\n\n")
     for tag in block.find_all(_BLOCK_TAGS):
-        tag.insert(0, NavigableString("\n"))
-        tag.append(NavigableString("\n"))
+        tag.insert(0, NavigableString("\n\n"))
+        tag.append(NavigableString("\n\n"))
     text = block.get_text(" ", strip=False)
     # NBSP e tabs viram espaço; runs de espaço colapsam.
     text = re.sub(r"[ \t\xa0]+", " ", text)
-    # Trim trailing/leading whitespace em cada linha.
+    # Single `\n` (≠ marcador de bloco) é soft-wrap do Word — vira space.
+    # `(?<!\n)\n(?!\n)` casa só com newline isolado (não adjacente a outro).
+    text = re.sub(r"(?<!\n)\n(?!\n)", " ", text)
+    # Trim whitespace lateral em cada linha.
     text = re.sub(r" *\n *", "\n", text)
     # Colapsar 3+ newlines em 2 (1 linha em branco = separador de parágrafo).
     text = re.sub(r"\n{3,}", "\n\n", text)
+    # Colapsar runs de spaces consecutivos resultantes do soft-wrap fix.
+    text = re.sub(r" {2,}", " ", text)
     return text.strip()
 
 
