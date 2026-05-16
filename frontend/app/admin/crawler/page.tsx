@@ -45,6 +45,8 @@ interface CrawlerStatus {
   last_overnight_log_mtime: string | null;
   last_overnight_log_size_bytes: number | null;
   delta_only_enabled: boolean;
+  rate_24h: number;
+  rate_7d_median: number;
 }
 
 function fmtDate(iso: string | null): string {
@@ -236,6 +238,52 @@ export default function CrawlerStatusPage() {
               <p className="mt-1 text-2xl font-bold">{data.recent_watchdog_kills_24h}</p>
             </div>
           </section>
+
+          {/* Story 3.3: widget ritmo 24h vs mediana 7d */}
+          {(() => {
+            const r24 = data.rate_24h;
+            const med = data.rate_7d_median;
+            const pct = med > 0 ? r24 / med : null;
+            const color =
+              pct == null
+                ? "text-neutral-400"
+                : pct < 0.5
+                ? "text-red-600 dark:text-red-400"
+                : pct < 0.8
+                ? "text-amber-600 dark:text-amber-400"
+                : "text-green-600 dark:text-green-400";
+            const bg =
+              pct != null && pct < 0.5
+                ? "border-red-300 bg-red-50/60 dark:border-red-900 dark:bg-red-950/30"
+                : "border-neutral-200 bg-neutral-50/50 dark:border-neutral-800 dark:bg-neutral-900/50";
+            return (
+              <section className={`mt-4 rounded-xl border p-4 ${bg}`}>
+                <div className="flex items-baseline justify-between gap-4">
+                  <div>
+                    <p className="text-xs uppercase tracking-wider text-neutral-400">
+                      Ritmo 24h vs mediana 7d
+                    </p>
+                    <p className={`mt-1 text-2xl font-bold tabular-nums ${color}`}>
+                      {r24.toLocaleString("pt-PT")}{" "}
+                      <span className="text-base font-normal text-neutral-400">
+                        / {med.toLocaleString("pt-PT")}
+                      </span>{" "}
+                      {pct != null && (
+                        <span className="text-base font-semibold">
+                          ({(pct * 100).toFixed(0)}%)
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                  {pct != null && pct < 0.5 && med >= 1000 && (
+                    <span className="rounded-full bg-red-100 px-3 py-1 text-xs font-semibold text-red-700 dark:bg-red-900/60 dark:text-red-300">
+                      ⚠️ drop &lt;50%
+                    </span>
+                  )}
+                </div>
+              </section>
+            );
+          })()}
 
           <section className="mt-8">
             <h2 className="text-sm font-semibold uppercase tracking-wider text-neutral-400">

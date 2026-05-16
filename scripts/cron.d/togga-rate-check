@@ -1,0 +1,21 @@
+# /etc/cron.d/togga-rate-check
+#
+# Story 3.3 do PRD backfill-efficiency. Cada hora compara `rate_24h`
+# (novos últimas 24h) vs mediana 7d e pinga healthchecks.io se houver
+# drop >50%. Operador recebe notificação via canal configurado em
+# healthchecks (email/Slack/Pulse).
+#
+# Instalação:
+#   sudo cp scripts/cron.d/togga-rate-check /etc/cron.d/
+#   sudo chmod 644 /etc/cron.d/togga-rate-check
+#
+# Antes da instalação, criar uma check em healthchecks.io e exportar a
+# URL como HC_PING_RATE_DROP_URL no `.env` do prod. Sem essa env, o
+# script logs but doesn't ping.
+
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# A cada hora aos 15 minutos (evitar exact :00 onde overnight pode estar
+# a arrancar e o rate ainda não inclui as novas runs).
+15 * * * * root /opt/togga/scripts/rate-check.sh >> /var/log/togga-rate-check.log 2>&1
