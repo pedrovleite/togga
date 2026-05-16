@@ -17,7 +17,7 @@ export function Footer() {
             </Link>
           )}
           <a
-            href="mailto:takedown@togga.pt"
+            href="mailto:togga.law@gmail.com?subject=Pedido%20de%20remo%C3%A7%C3%A3o"
             className="hover:text-foreground"
           >
             Pedidos de remoção
