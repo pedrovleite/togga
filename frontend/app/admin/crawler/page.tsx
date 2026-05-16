@@ -49,6 +49,25 @@ interface CrawlerStatus {
   rate_7d_median: number;
 }
 
+interface EtaMilestone {
+  pct: number;
+  eta_date: string | null;
+  days_remaining: number | null;
+  rate_used: "3d" | "7d" | "14d" | "insufficient_data";
+  target_count: number;
+  reached: boolean;
+}
+
+interface CoverageEta {
+  current_count: number;
+  total_universe: number;
+  current_coverage_pct: number;
+  rate_3d: number | null;
+  rate_7d: number | null;
+  rate_14d: number | null;
+  milestones: EtaMilestone[];
+}
+
 function fmtDate(iso: string | null): string {
   if (!iso) return "—";
   const d = new Date(iso);
@@ -128,6 +147,7 @@ export default function CrawlerStatusPage() {
   const [authChecked, setAuthChecked] = useState(false);
   const [allowed, setAllowed] = useState(false);
   const [data, setData] = useState<CrawlerStatus | null>(null);
+  const [eta, setEta] = useState<CoverageEta | null>(null);
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -146,6 +166,10 @@ export default function CrawlerStatusPage() {
 
   const load = useCallback(() => {
     if (!allowed) return;
+    fetch(`${API_URL}/admin/crawler/eta`, { credentials: "include" })
+      .then(async (r) => (r.ok ? r.json() : null))
+      .then((d) => d && setEta(d))
+      .catch(() => {});
     fetch(`${API_URL}/admin/crawler-status`, { credentials: "include" })
       .then(async (r) => {
         if (!r.ok) throw new Error(`${r.status}: ${await r.text()}`);
@@ -238,6 +262,67 @@ export default function CrawlerStatusPage() {
               <p className="mt-1 text-2xl font-bold">{data.recent_watchdog_kills_24h}</p>
             </div>
           </section>
+
+          {/* Story 3.2: ETA milestones 50/80/100% */}
+          {eta && eta.milestones.length === 3 && (
+            <section className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+              {eta.milestones.map((m) => {
+                const insufficient = m.rate_used === "insufficient_data";
+                const isWarn =
+                  !m.reached &&
+                  !insufficient &&
+                  (eta.rate_3d ?? 0) > 0 &&
+                  (eta.rate_3d ?? 0) < 5000;
+                const bg = m.reached
+                  ? "border-green-300 bg-green-50/60 dark:border-green-900 dark:bg-green-950/30"
+                  : isWarn
+                  ? "border-red-300 bg-red-50/60 dark:border-red-900 dark:bg-red-950/30"
+                  : "border-neutral-200 bg-neutral-50/50 dark:border-neutral-800 dark:bg-neutral-900/50";
+                const tooltip = insufficient
+                  ? "rate insuficiente — sem dados nos últimos 14 dias"
+                  : `ritmo usado: ${m.rate_used} | rate_3d=${
+                      eta.rate_3d?.toFixed(0) ?? "—"
+                    }/d | target: ${m.target_count.toLocaleString("pt-PT")}`;
+                return (
+                  <div
+                    key={m.pct}
+                    className={`rounded-xl border p-4 ${bg}`}
+                    title={tooltip}
+                  >
+                    <p className="text-xs uppercase tracking-wider text-neutral-400">
+                      {m.pct}% de cobertura
+                    </p>
+                    {m.reached ? (
+                      <p className="mt-1 text-2xl font-bold text-green-600 dark:text-green-400">
+                        ✓ atingido
+                      </p>
+                    ) : insufficient ? (
+                      <p className="mt-1 text-2xl font-bold text-neutral-400">
+                        —
+                      </p>
+                    ) : (
+                      <>
+                        <p className="mt-1 text-2xl font-bold tabular-nums">
+                          em {m.days_remaining}{" "}
+                          <span className="text-base font-normal text-neutral-500">
+                            dias
+                          </span>
+                        </p>
+                        <p className="mt-0.5 text-xs text-neutral-500">
+                          {m.eta_date} · ritmo {m.rate_used}
+                          {isWarn && (
+                            <span className="ml-1 font-semibold text-red-600 dark:text-red-400">
+                              · ritmo muito baixo
+                            </span>
+                          )}
+                        </p>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+            </section>
+          )}
 
           {/* Story 3.3: widget ritmo 24h vs mediana 7d */}
           {(() => {
