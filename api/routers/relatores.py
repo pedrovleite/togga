@@ -24,6 +24,7 @@ async def search_relatores(
             WHERE tribunal = $1
               AND relator IS NOT NULL AND relator != ''
               AND relator ILIKE $2
+              AND removed_at IS NULL
             GROUP BY relator
             ORDER BY total DESC, relator ASC
             LIMIT $3
@@ -39,6 +40,7 @@ async def search_relatores(
             FROM acordaos
             WHERE relator IS NOT NULL AND relator != ''
               AND relator ILIKE $1
+              AND removed_at IS NULL
             GROUP BY relator
             ORDER BY total DESC, relator ASC
             LIMIT $2
