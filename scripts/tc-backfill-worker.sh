@@ -60,6 +60,20 @@ if ! flock -n 9; then
     exit 0
 fi
 
+# Story 5.5: lock exclusivo vs overnight crawl. Se há containers
+# `togga-overnight-*` activos, este job é adiado para o próximo tick
+# (5 min). Investigação Story 5.4 mostrou que executar TC backfill em
+# concorrência com 4 spiders DGSI satura bandwidth/DB e mata 18+ spiders
+# pelo watchdog. Para troubleshoot, operador pode forçar via env
+# `TC_BACKFILL_FORCE=1` (ex.: emergency manual run).
+if [ "${TC_BACKFILL_FORCE:-0}" != "1" ]; then
+    OVERNIGHT_RUNNING=$(docker ps --filter "name=togga-overnight-" --format '{{.Names}}' 2>/dev/null | head -1)
+    if [ -n "$OVERNIGHT_RUNNING" ]; then
+        log "skipped: overnight container running ($OVERNIGHT_RUNNING) — TC backfill awaits clear window"
+        exit 0
+    fi
+fi
+
 cd /opt/togga
 
 # psql helper — corre dentro do container db.
