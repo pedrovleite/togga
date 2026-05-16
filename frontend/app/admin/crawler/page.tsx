@@ -60,6 +60,31 @@ function fmtAge(min: number | null): string {
   return `${Math.floor(min / 1440)}d`;
 }
 
+// Story 5.3: tooltip com 3 dias chave para evitar interpretação enganosa
+// da média ponderada 7d. Sparkline tem 14 valores oldest-first; índices
+// 13 (hoje), 12 (ontem), 7 (há 7 dias atrás).
+function fmtPctOrDash(v: number | null | undefined): string {
+  return v == null ? "—" : `${(v * 100).toFixed(0)}%`;
+}
+
+function buildUtilTooltip(t: TribunalStatus): string {
+  const sk = t.sparkline_14d;
+  if (sk.length < 14) return "fracção útil dos últimos 7 dias";
+  const hoje = sk[13];
+  const ontem = sk[12];
+  const ha7d = sk[7];
+  const candidato =
+    t.pct_util_7d !== null && t.pct_util_7d < 0.3
+      ? " — candidato a delta-only"
+      : "";
+  return [
+    `Hoje: ${fmtPctOrDash(hoje)}`,
+    `Ontem: ${fmtPctOrDash(ontem)}`,
+    `Há 7 dias: ${fmtPctOrDash(ha7d)}`,
+    `Média 7d ponderada por scraped${candidato}`,
+  ].join("\n");
+}
+
 // Story 3.1: sparkline inline SVG. 14 valores 0..1 ou null.
 // Width fixa (60px), height 16px. Cor amber se algum dia <30%.
 function Sparkline({ values }: { values: (number | null)[] }) {
@@ -290,11 +315,7 @@ export default function CrawlerStatusPage() {
                             ? "bg-amber-50/60 dark:bg-amber-950/30"
                             : "")
                         }
-                        title={
-                          t.pct_util_7d !== null && t.pct_util_7d < 0.3
-                            ? "candidato a delta-only — pouco trabalho útil"
-                            : "fracção útil dos últimos 7 dias"
-                        }
+                        title={buildUtilTooltip(t)}
                       >
                         <div className="flex items-center gap-2">
                           <span
