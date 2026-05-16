@@ -1,0 +1,15 @@
+# /etc/cron.d/togga-rescan-watchdog
+#
+# Story 4.3: detecta spiders com `pct_util < 10%` em ≥3 runs consecutivos
+# das últimas 12h. Flagar no admin para operador investigar.
+#
+# Instalação:
+#   sudo cp scripts/cron.d/togga-rescan-watchdog /etc/cron.d/
+#   sudo chmod 644 /etc/cron.d/togga-rescan-watchdog
+
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# A cada 4h, deslocado para evitar overnight (00/06/12/18) e
+# daily-update (06:30). Roda 30/3 minutos.
+30 3,7,11,15,19,23 * * * root /opt/togga/scripts/rescan-watchdog.sh >> /var/log/togga-rescan-watchdog.log 2>&1

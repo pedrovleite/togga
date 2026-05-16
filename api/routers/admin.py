@@ -352,6 +352,10 @@ class TribunalStatus(BaseModel):
     # tem 14 entradas (oldest first), `None` para dias sem runs.
     pct_util_7d: float | None = None
     sparkline_14d: list[float | None] = []
+    # Story 4.3: watchdog flag re-scan inútil sustained (≥3 runs <10% util).
+    rescan_watchdog_flag: bool = False
+    rescan_watchdog_since: datetime | None = None
+    rescan_watchdog_consecutive: int = 0
 
 
 class CrawlerStatus(BaseModel):
@@ -449,6 +453,9 @@ async def crawler_status(
             cc.last_run_started_at,
             cc.last_run_finished_at,
             cc.last_completed_full_pass_at,
+            COALESCE(cc.rescan_watchdog_flag, FALSE) AS rescan_watchdog_flag,
+            cc.rescan_watchdog_since,
+            COALESCE(cc.rescan_watchdog_consecutive, 0) AS rescan_watchdog_consecutive,
             {universe_expr} AS estimated_universe_size,
             EXTRACT(EPOCH FROM (NOW() - cc.updated_at))::int / 60 AS cursor_age_min
         FROM crawl_cursor cc
@@ -604,6 +611,9 @@ async def crawler_status(
             cursor_start=cursor_start,
             pct_util_7d=pct_util_7d,
             sparkline_14d=sparkline_14d,
+            rescan_watchdog_flag=bool(r["rescan_watchdog_flag"]),
+            rescan_watchdog_since=r["rescan_watchdog_since"],
+            rescan_watchdog_consecutive=int(r["rescan_watchdog_consecutive"] or 0),
         ))
         total_db += db_count
         total_index += idx_est
@@ -774,6 +784,35 @@ async def crawler_eta(
         rate_14d=rate_row["rate_14d"] if rate_row else None,
         milestones=[EtaMilestone(**m.__dict__) for m in milestones],
     )
+
+
+@router.post("/crawler/{tribunal}/dismiss-watchdog")
+async def dismiss_rescan_watchdog(
+    tribunal: str,
+    admin: dict = Depends(require_admin),
+    db: asyncpg.Pool = Depends(get_db),
+) -> dict:
+    """Story 4.3: operador dismissa o watchdog após investigar.
+
+    Reseta flag, since e consecutive. Próxima execução do detector pode
+    re-flagar se a condição persistir.
+    """
+    code = tribunal.upper()
+    row = await db.fetchrow(
+        """
+        UPDATE crawl_cursor
+        SET rescan_watchdog_flag = FALSE,
+            rescan_watchdog_since = NULL,
+            rescan_watchdog_consecutive = 0,
+            updated_at = NOW()
+        WHERE tribunal = $1
+        RETURNING tribunal
+        """,
+        code,
+    )
+    if not row:
+        raise HTTPException(404, f"tribunal {code} não encontrado")
+    return {"dismissed": code}
 
 
 class Freshness(BaseModel):
