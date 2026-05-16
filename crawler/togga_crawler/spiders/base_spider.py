@@ -389,14 +389,22 @@ class BaseDGSISpider(scrapy.Spider):
 
         # Phase continue (só se há backfill por fazer ou se two_phase
         # está desligado — único request neste caso).
+        #
+        # Story 5.2 fix: usar `cursor_start`, não `last_start`. Em backfill
+        # mode são iguais (cursor_start == last_start); em delta mode
+        # cursor_start = max(0, last_start - LOOKBACK_BUFFER), portanto o
+        # spider arranca o scan com margem para capturar publicações já
+        # vistas (caso o tribunal tenha retroactivamente alterado posições)
+        # mas sem fazer full re-scan. Bug original: hardcode de
+        # `last_start` ignorava completamente o lookback computado.
         if run_continue:
             phase = "continue" if self._two_phase else "continue_only"
             logger.info(
-                "%s: phase %s — Start=%d (cursor)",
-                self.tribunal, phase, last_start,
+                "%s: phase %s — Start=%d (mode=%s, last_start=%d)",
+                self.tribunal, phase, cursor_start, mode, last_start,
             )
             yield scrapy.Request(
-                f"{self.base_url}?OpenDatabase&Start={last_start}",
+                f"{self.base_url}?OpenDatabase&Start={cursor_start}",
                 callback=self.parse_index,
                 meta={"phase": phase},
                 dont_filter=True,
