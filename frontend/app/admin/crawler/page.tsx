@@ -33,6 +33,9 @@ interface TribunalStatus {
   cursor_start: number | null;
   pct_util_7d: number | null;
   sparkline_14d: (number | null)[];
+  rescan_watchdog_flag: boolean;
+  rescan_watchdog_since: string | null;
+  rescan_watchdog_consecutive: number;
 }
 
 interface CrawlerStatus {
@@ -207,6 +210,17 @@ export default function CrawlerStatusPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const dismissWatchdog = useCallback(
+    async (tribunal: string) => {
+      await fetch(`${API_URL}/admin/crawler/${tribunal}/dismiss-watchdog`, {
+        method: "POST",
+        credentials: "include",
+      });
+      load();
+    },
+    [load],
+  );
 
   useEffect(() => {
     if (!autoRefresh) return;
@@ -485,10 +499,33 @@ export default function CrawlerStatusPage() {
                   {data.tribunais.map((t) => (
                     <tr
                       key={t.tribunal}
-                      className="border-b border-neutral-100 dark:border-neutral-900"
+                      className={
+                        "border-b border-neutral-100 dark:border-neutral-900 " +
+                        (t.rescan_watchdog_flag
+                          ? "bg-amber-50/40 dark:bg-amber-950/20"
+                          : "")
+                      }
                     >
                       <td className="py-2 pr-2 font-semibold">
-                        {t.tribunal}
+                        <div className="flex items-center gap-2">
+                          {t.tribunal}
+                          {t.rescan_watchdog_flag && (
+                            <span
+                              className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-900/60 dark:text-amber-300"
+                              title={`re-scan inútil há ${t.rescan_watchdog_consecutive} runs (${t.rescan_watchdog_since ? fmtDate(t.rescan_watchdog_since) : "?"})`}
+                            >
+                              ⚠ watchdog
+                            </span>
+                          )}
+                        </div>
+                        {t.rescan_watchdog_flag && (
+                          <button
+                            className="mt-1 text-[10px] font-normal text-amber-700 underline hover:no-underline dark:text-amber-300"
+                            onClick={() => dismissWatchdog(t.tribunal)}
+                          >
+                            dismiss
+                          </button>
+                        )}
                         {t.source_breakdown && (
                           <div className="text-[10px] font-normal text-neutral-500">
                             {Object.entries(t.source_breakdown)
