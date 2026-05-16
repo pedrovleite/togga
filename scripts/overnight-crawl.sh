@@ -87,6 +87,7 @@ TOTAL=$((END - NOW))
 START=$(date +%s)
 COUNT_BEFORE=$(docker compose -f docker-compose.prod.yml exec -T db psql -U postgres -d togga -t -A -c "SELECT COUNT(*) FROM acordaos;" | tr -d '[:space:]')
 
+log "=== mode: overnight (backfill only, two_phase=false) ==="
 log "=== $(date) Overnight crawl: ${TOTAL}s ($((TOTAL/60)) min) | parallel=$MAX_PARALLEL | stall=${WATCHDOG_STALL_MIN}min | db: $COUNT_BEFORE | log: $LOG_FILE ==="
 log "=== order: ${SPIDERS[*]} ==="
 
@@ -146,9 +147,16 @@ run_spider() {
     log "--- $(date) $s (timeout ${timeout}s ≈ $((timeout/60)) min) ---"
     # Filtramos deprecation warnings de Scrapy (40+ por run, pura noise)
     # antes de chegar ao log file e ao filtro stdout.
+    # Story 4.1: overnight é responsável SÓ pelo backfill histórico.
+    # `two_phase=false` desliga a Phase delta (Start=1, top 10 pages) que
+    # cobre publicações recentes — daily-update às 06:30 cobre isso com
+    # `delta_pages=3`. Resultado: zero duplicação. Aumento marginal de
+    # risco caso daily-update falhe um dia (mitigado pelo rate-drop alert
+    # da Story 3.3).
     docker compose -f docker-compose.prod.yml --profile crawl run --rm \
         --name "$container" crawler \
         scrapy crawl "$s" \
+        -a two_phase=false \
         -s CLOSESPIDER_TIMEOUT=$timeout \
         2>&1 \
         | grep -vE 'ScrapyDeprecationWarning|\[py\.warnings\] WARNING' \
