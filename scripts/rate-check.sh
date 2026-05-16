@@ -17,6 +17,18 @@
 
 set -e
 
+# Carregar /opt/togga/.env se existir (cron não passa env do shell user).
+# `set -a` exporta automaticamente as variáveis declaradas. Apenas
+# variáveis simples `KEY=value` — sem expressões complexas, sem source
+# de scripts externos.
+ENV_FILE="/opt/togga/.env"
+if [ -f "$ENV_FILE" ]; then
+    set -a
+    # shellcheck source=/dev/null
+    . "$ENV_FILE"
+    set +a
+fi
+
 THRESHOLD="${RATE_DROP_THRESHOLD:-0.5}"
 MIN_MEDIAN="${RATE_DROP_MIN_MEDIAN:-1000}"
 HC_URL="${HC_PING_RATE_DROP_URL:-}"
