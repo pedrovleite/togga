@@ -179,6 +179,19 @@ if [ "$EXIT_CODE" -eq 0 ]; then
     # criados durante a janela deste job (via --since-job-id).
     # Limita o custo: ~5-10 min por job, mesmo em runs grandes
     # (vs. ~90 min em modo full).
+    #
+    # Gate vs overnight tc_official: o worker entra com gate no topo,
+    # mas o chain corre depois do spider — overnight pode arrancar
+    # entretanto. Skip do chain protege contra deadlocks em `acordaos`
+    # (32 ocorrências em 2026-05-16). O chain é idempotente: o próximo
+    # `tc-descritores-weekly` ou worker run apanha os mesmos items via
+    # `--since-job-id`.
+    OVERNIGHT_TC_NOW=$(docker ps --filter "name=togga-overnight-tc_official" --format '{{.Names}}' 2>/dev/null | head -1)
+    if [ -n "$OVERNIGHT_TC_NOW" ] && [ "${TC_DESCRITORES_FORCE:-0}" != "1" ]; then
+        log "job $JOB_ID: skipping descritores chain — overnight tc_official running ($OVERNIGHT_TC_NOW)"
+        JOB_ID=""
+        exit 0
+    fi
     log "job $JOB_ID: chaining descritores pass (Story 2.3)"
     DESC_START=$(date +%s)
     DESC_EXIT=0
