@@ -9,10 +9,12 @@
 #
 # Worker é idempotente — múltiplas invocações concurrentes são
 # serializadas via flock + UPDATE FOR UPDATE SKIP LOCKED.
+#
+# Story 5.5: a cada 5 min é seguro porque o worker detecta automaticamente
+# containers `togga-overnight-*` activos e adia o run para o próximo tick.
+# Em emergência, operador pode forçar com `TC_BACKFILL_FORCE=1`.
 
 SHELL=/bin/bash
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
-# A cada 5 minutos. Adequado para um backfill que demora ~3h —
-# 5 min de lag é insignificante.
 */5 * * * * root /opt/togga/scripts/tc-backfill-worker.sh >> /var/log/togga-tc-backfill-worker.log 2>&1
