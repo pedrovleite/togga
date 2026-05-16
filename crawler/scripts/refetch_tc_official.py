@@ -43,8 +43,12 @@ logger = logging.getLogger(__name__)
 
 USER_AGENT = "togga-crawler/1.0 (+https://togga.pt)"
 HTTP_TIMEOUT = 30
-DEFAULT_DELAY = 1.5
+DEFAULT_DELAY = 2.5
 DEFAULT_BATCH = 25
+# Backoff exponencial em 429. Bump conservador porque o TC tem o
+# servidor `www.tribunalconstitucional.pt` mais frágil que o v22.
+BACKOFF_INITIAL = 30
+BACKOFF_MAX = 600
 
 
 def main():
@@ -92,9 +96,29 @@ def main():
     pending_commit = 0
     started = time.time()
 
+    backoff = 0
     for i, (aid, processo, url, old_hash) in enumerate(rows, start=1):
+        # Sleep BEFORE request, não depois — assim qualquer `continue`
+        # acima ainda paga o delay e o ritmo respeitado mesmo em runs
+        # com muitos skip/erros.
+        if i > 1:
+            time.sleep(args.delay)
+
         try:
             r = session.get(url, timeout=HTTP_TIMEOUT)
+            if r.status_code == 429:
+                wait = max(BACKOFF_INITIAL, backoff * 2 or BACKOFF_INITIAL)
+                wait = min(wait, BACKOFF_MAX)
+                logger.warning(
+                    "[%d/%d] id=%d %s: HTTP 429 — backoff %ds",
+                    i, total, aid, processo, wait,
+                )
+                time.sleep(wait)
+                backoff = wait
+                errors += 1
+                continue
+            else:
+                backoff = 0  # reset on non-429
             if r.status_code == 404:
                 logger.warning("[%d/%d] id=%d %s: 404 — skipping", i, total, aid, processo)
                 skipped += 1
@@ -159,8 +183,6 @@ def main():
             except Exception:
                 pass
             pending_commit = 0
-
-        time.sleep(args.delay)
 
     if pending_commit > 0 and not args.dry_run:
         conn.commit()
