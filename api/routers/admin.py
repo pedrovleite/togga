@@ -414,8 +414,27 @@ async def crawler_status(
     db: asyncpg.Pool = Depends(get_db),
 ) -> CrawlerStatus:
     """Visão geral do estado do crawler: cobertura, runs activas, erros."""
-    rows = await db.fetch(
+    # Story 5.1: soma universe_size por tribunal (DGSI + tc_official no
+    # caso do TC). Fallback ao valor antigo `crawl_cursor.estimated_universe_size`
+    # quando a tabela `tribunal_source_universe` ainda não existe (deploy
+    # intermédio antes da migration) OU não tem registo para o tribunal
+    # (seed parcial). `to_regclass` evita ERROR "relation does not exist".
+    has_source_universe = await db.fetchval(
+        "SELECT to_regclass('public.tribunal_source_universe') IS NOT NULL"
+    )
+    if has_source_universe:
+        universe_expr = """
+            COALESCE(
+                (SELECT SUM(universe_size)
+                 FROM tribunal_source_universe tsu
+                 WHERE tsu.tribunal = cc.tribunal),
+                cc.estimated_universe_size
+            )::INT
         """
+    else:
+        universe_expr = "cc.estimated_universe_size"
+    rows = await db.fetch(
+        f"""
         SELECT
             cc.tribunal,
             COALESCE(c.db_count, 0) AS db_count,
@@ -423,7 +442,7 @@ async def crawler_status(
             cc.last_run_started_at,
             cc.last_run_finished_at,
             cc.last_completed_full_pass_at,
-            cc.estimated_universe_size,
+            {universe_expr} AS estimated_universe_size,
             EXTRACT(EPOCH FROM (NOW() - cc.updated_at))::int / 60 AS cursor_age_min
         FROM crawl_cursor cc
         LEFT JOIN (

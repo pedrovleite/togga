@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import logging
 import os
+import re
 import sys
 import time
 from typing import NamedTuple
@@ -118,6 +119,69 @@ def probe_index_count(base_url: str, view_id: str, start: int) -> int:
         return 0
 
 
+TC_OFFICIAL_GRID_URL = (
+    "https://acordaosv22.tribunalconstitucional.pt/PesquisaAcordao/ActualizaGridAcordaos"
+)
+TC_OFFICIAL_TOTAL_RE = re.compile(r"Resultado da pesquisa:\s*([\d\.]+)\s*registos")
+
+
+def probe_tc_official_universe() -> int:
+    """Probe ao site do TC oficial via POST à grid sem filtros.
+
+    A resposta inclui um <span class="gridTotalRowCount">Resultado da
+    pesquisa: NNNNN registos.</span>. Devolve 0 em caso de erro — caller
+    mantém valor anterior.
+
+    Story 5.1: backfill TC 1999-2025 popula `acordaos` mas o universo do
+    site oficial nunca foi descoberto antes (Story 1.0 só fazia probe ao
+    DGSI). Sem isto, `coverage_pct` do TC explodia para >100%.
+    """
+    try:
+        resp = requests.post(
+            TC_OFFICIAL_GRID_URL,
+            data={"Page": "1"},
+            headers={
+                "User-Agent": "togga-crawler/1.0 (+https://togga.pt) discover_universe",
+                "X-Requested-With": "XMLHttpRequest",
+            },
+            timeout=REQUEST_TIMEOUT_S,
+        )
+    except requests.RequestException as e:
+        logger.warning("tc_official probe network failure: %s", e)
+        return 0
+
+    if resp.status_code != 200:
+        logger.warning("tc_official probe → HTTP %d", resp.status_code)
+        return 0
+
+    m = TC_OFFICIAL_TOTAL_RE.search(resp.text)
+    if not m:
+        logger.warning("tc_official probe: total count regex didn't match — site format changed?")
+        return 0
+
+    # "29.225" ou "29225" — tirar separadores de milhares.
+    return int(m.group(1).replace(".", "").replace(",", ""))
+
+
+def upsert_source_universe(conn, tribunal: str, source: str, size: int, dry_run: bool) -> None:
+    """Idempotente: UPSERT no `tribunal_source_universe`."""
+    if dry_run:
+        logger.info("[DRY-RUN] %s/%s: would upsert universe=%d", tribunal, source, size)
+        return
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO tribunal_source_universe (tribunal, source, universe_size, updated_at)
+            VALUES (%s, %s, %s, NOW())
+            ON CONFLICT (tribunal, source) DO UPDATE
+            SET universe_size = GREATEST(tribunal_source_universe.universe_size, EXCLUDED.universe_size),
+                updated_at = NOW()
+            """,
+            (tribunal, source, size),
+        )
+    conn.commit()
+
+
 def read_current(conn, tribunal: str) -> tuple[int | None, str | None]:
     with conn.cursor() as cur:
         cur.execute(
@@ -169,6 +233,10 @@ def discover_for(conn, cfg: TribunalConfig, dry_run: bool) -> tuple[int, int, st
     logger.info("%s: probe @%d → %d hits, universe grew %d → %d (+%d)",
                 cfg.code, probe_start, hit_count, current_size, new_size, new_size - current_size)
     update_estimate(conn, cfg.code, new_size, dry_run)
+    # Story 5.1: mirror para a nova tabela source-aware. Mantém-se
+    # `crawl_cursor.estimated_universe_size` por back-compat (spider
+    # lê-o em `_read_cursor_full`).
+    upsert_source_universe(conn, cfg.code, "dgsi", new_size, dry_run)
     return (current_size, new_size, "grew")
 
 
@@ -200,6 +268,16 @@ def main():
             old_size, new_size, action = discover_for(conn, cfg, args.dry_run)
             summary.append((cfg.code, old_size, new_size, action))
             time.sleep(DELAY_BETWEEN_PROBES_S)
+
+        # Story 5.1: probe TC oficial só quando estamos a percorrer
+        # todos os tribunais (sem --tribunal filter).
+        if not args.tribunal:
+            tc_official_size = probe_tc_official_universe()
+            if tc_official_size > 0:
+                logger.info("TC/tc_official: probe → universe=%d", tc_official_size)
+                upsert_source_universe(conn, "TC", "tc_official", tc_official_size, args.dry_run)
+            else:
+                logger.warning("TC/tc_official: probe falhou ou devolveu 0 — manter valor anterior")
 
         logger.info("=== Discover universe summary ===")
         for code, old_size, new_size, action in summary:

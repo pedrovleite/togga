@@ -402,3 +402,109 @@
 5. **Fase 4 dev (Epic 4 - 4.1, 4.3, 4.4, 4.5):** 4–5 dias.
 
 Decisão para Pedro: queres que dispare a **Fase 0 quick-win** agora (correr 2 comandos no servidor) ou preferes que comecemos directamente pelo dev da Story 1.0?
+
+---
+
+## Epic 5 — Pós-rollout: bugs descobertos no /admin/crawler em prod (2026-05-16)
+
+Após entrega das Stories 1.x + 2.x + 3.1 + 4.4, a UI de `/admin/crawler` revelou comportamentos que não foram apanhados pelos testes locais. Documentadas aqui com evidência real para hotfix.
+
+### Story 5.1: Cobertura TC inflada a 121.1% — universo só DGSI, db_count inclui ambas as fontes
+
+**As a** operador, **I want** ver a cobertura real do TC contando o universo do `tribunalconstitucional.pt`, **so that** a métrica reflecte o gap fechado pelo backfill 1999-2025 em vez de mostrar valores irreais >100%.
+
+**Evidência (UI 2026-05-16 08:19):**
+- TC `DB`: 7398 (5582 DGSI + 1816 tc_official)
+- TC `Universo DGSI`: 6107
+- TC `Cobertura`: 121.1% ❌ (deveria ser ~70% considerando que tc_official tem ~3500 acórdãos no site oficial)
+- Causa: `crawl_cursor.estimated_universe_size` em Story 1.0 é único por tribunal, mas a Story 1.0 só faz probe HTTP ao índice DGSI — nunca contou o universo do tc_official.
+
+**Acceptance Criteria:**
+- [ ] Given o tribunal TC, when `discover_universe.py` corre, then também probe o site oficial (`acordaosv22.tribunalconstitucional.pt`) para descobrir o número total de acórdãos.
+- [ ] Given dois sources distintos, when o universo é guardado, then a tabela `crawl_cursor` ganha um novo schema OU é introduzida uma tabela `tribunal_source_universe (tribunal, source, universe_size, updated_at)` que separa por fonte.
+- [ ] Given o endpoint `/admin/crawler-status`, when calcula `coverage_pct`, then soma universos de todos os sources do tribunal antes de dividir pelo `db_count`. Coverage ≤ 100% para o TC.
+- [ ] Given tribunais com só uma source (DGSI), then continuam a funcionar sem alterações de comportamento.
+- [ ] Given testes, then cobrem: (a) tc_official universe é descoberto e persistido; (b) coverage do TC com 1816+5582 = 7398 / (3500+6107) = 77% (números aprox.); (c) outros tribunais não regridem.
+
+**Complexity:** M
+**Dependencies:** 1.0 (estimated_universe_size já existe), 2.x (backfill TC já popula DB)
+**Refs:** Evidência empírica /admin/crawler 2026-05-16
+
+---
+
+### Story 5.2: TCON cursor=1 em modo delta com 949 inúteis na última run — investigar regressão do cursor
+
+**As a** dev, **I want** confirmar que o cursor de spiders em delta-mode não regride para o início, **so that** o delta-only entrega o ganho prometido em vez de fazer full scan disfarçado.
+
+**Evidência (UI 2026-05-16 08:19):**
+- TCON: cobertura 97.9%, modo `delta` (badge azul), **cursor=1**
+- TCON `Inúteis` na última run: **949** (de 1209 total na DB)
+- Comportamento esperado: cursor_start = max(0, last_start - 500) ≈ ~709, com ~500 noops máx (lookback buffer)
+- Comportamento observado: cursor=1 e 949 noops → spider fez full scan
+
+**Hipótese:** o `_max_start_seen = max(self._max_start_seen, prev_last_start)` em `base_spider._persist_cursor` está a preservar `last_start` correctamente — mas se a run anterior já tinha persistido `last_start=1` (por bug, watchdog kill, ou outra razão), todos os deltas seguintes arrancam de cursor=1.
+
+**Acceptance Criteria:**
+- [ ] Given uma sessão de investigação, when leio `crawl_cursor` para TCON, then identifico se `last_start=1` foi escrito hoje e qual a run que o causou (via `last_run_started_at`).
+- [ ] Given o ficheiro `togga_crawler/spiders/base_spider.py` + função `compute_full_pass_decision`, then identifico se há caminho de código onde `new_start` é overwritten para `1` apesar de `prev_last_start` ser > 1 (regressão ilegal).
+- [ ] Given a investigação confirmar regressão, when é aplicado fix, then o cursor nunca pode descer (`new_start = max(...)` é robusto a todos os casos: 0 items, partial scan, watchdog kill).
+- [ ] Given testes novos, then cobrem: (a) spider arranca com cursor_start=N (delta lookback), faz 0 items, persiste cursor=N (não 1); (b) spider arranca com cursor_start=N, watchdog kill após 10 items vistos, persiste cursor=`max(N, max_seen)`.
+- [ ] Given após fix, when TCON corre próxima vez, then `last_start` sobe para ~1209 e `inúteis` cai a <500.
+
+**Complexity:** L (investigação + fix + tests reproduz state)
+**Dependencies:** 1.1 (delta-only mode implementado)
+**Refs:** Evidência empírica /admin/crawler 2026-05-16; investigar se afecta TRG, TRP (outros com cobertura alta).
+
+---
+
+### Story 5.3: % útil 7d na UI vs % útil diário — clarificar a métrica exibida
+
+**As a** operador, **I want** entender exactamente que janela é mostrada na coluna "Útil 7d" e ter alternativa para ver o trend diário, **so that** não interpreto mal o impacto de mudanças recentes (ex.: deploy de delta-only) como sendo menor do que é.
+
+**Evidência (UI 2026-05-16 08:19 vs SQL):**
+- UI "Útil 7d" para STJ: **24%** (média ponderada 7d)
+- pct_util diário ontem (2026-05-15): 7.8%
+- pct_util diário hoje (2026-05-16): 43.9%
+- A média 7d esconde o salto recente. Operador olha para 24% e não vê que o sistema melhorou.
+
+**Acceptance Criteria:**
+- [ ] Given a coluna "Útil 7d", when o operador hover na célula, then o tooltip mostra adicionalmente: `Hoje: X%`, `Ontem: Y%`, `Há 7 dias: Z%` para contexto temporal.
+- [ ] Given a sparkline, when há um salto >10pp entre dias adjacentes, then o segmento é desenhado mais espesso ou com indicador visual (★ ou highlight).
+- [ ] Given os testes, then cobrem: (a) tooltip renderiza com os 3 dias correctos; (b) sparkline destaca delta grande.
+
+**Complexity:** S
+**Dependencies:** 3.1 (sparkline já existe)
+**Refs:** Evidência empírica 2026-05-16; feedback honesto do Pedro sobre interpretação enganosa.
+
+---
+
+### Story 5.4: 18 watchdog kills hoje — alta taxa de `CLOSESPIDER_TIMEOUT`
+
+**As a** operador, **I want** entender por que 18 spiders foram mortos pelo watchdog hoje (vs. 0-2/dia em runs normais), **so that** decido se é regressão do delta-only ou tuning normal de timeouts.
+
+**Evidência (UI 2026-05-16 08:19):**
+- Card "Watchdog kills (hoje)": **18**
+- Baseline esperada (do PRD): 0-2/dia em runs saudáveis.
+
+**Acceptance Criteria:**
+- [ ] Given uma sessão de investigação, when leio `/host-logs/togga/overnight-2026-05-16.log`, then identifico que spiders foram mortos e em que fase (idle waiting, parsing, throttled).
+- [ ] Given a investigação, when correlaciono com `crawl_run_stats`, then identifico se kills estão concentrados em spiders em backfill (sinal de DOWNLOAD_DELAY alto demais) ou delta (sinal de bug no cursor).
+- [ ] Given um root cause identificado, then ou (a) ajusto `CLOSESPIDER_TIMEOUT` em runs de backfill OU (b) corrijo bug que provoca o stall.
+- [ ] Given após fix, when overnight 22h corre, then watchdog kills voltam a 0-2/dia.
+
+**Complexity:** M
+**Dependencies:** 4.3 (watchdog implementado)
+**Refs:** Evidência empírica 2026-05-16.
+
+---
+
+### Tabela de prioridade Epic 5
+
+| Story | Severidade | Complexity | Bloqueia |
+|---|---|---|---|
+| 5.1 (TC coverage 121%) | major (métrica errada visível) | M | Comunicação interna sobre cobertura |
+| 5.2 (TCON cursor=1) | major (delta-only não entrega ganho prometido) | L | Validação do PRD em prod |
+| 5.3 (% útil tooltip) | minor (UX) | S | Decisões baseadas em dashboard |
+| 5.4 (watchdog 18) | major (regressão potencial) | M | Estabilidade overnight |
+
+**Sugestão de ordem:** 5.1 (rápido, alto impacto) → 5.2 (validar tese central do PRD) → 5.4 (descartar regressão) → 5.3 (polish).
