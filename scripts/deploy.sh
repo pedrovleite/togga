@@ -46,12 +46,31 @@ else
 fi
 
 log "applying migrations (idempotent)"
+# `lock_timeout=60s`: se uma migration espera um lock por mais de 60s
+# (típico quando há spiders em `idle in transaction`), aborta com erro.
+# Operador relança o deploy depois de parar concorrência. Sem isto, o
+# deploy ficava pendurado sem timeout (2026-05-16 incident).
+#
+# Capturamos a saída do psql para um ficheiro temporário em vez de fazer
+# `psql | grep`, porque o pipe escondia o exit code do psql sob o do grep
+# (e o `|| true` que filtrava o "grep: 0 matches" também apanhava erros
+# reais do psql). Agora qualquer migration que falhe aborta o deploy.
+TMP_MIG_OUT=$(mktemp)
+trap 'rm -f "$TMP_MIG_OUT"' EXIT
 for migration in db/migrations/*.sql; do
     [ -f "$migration" ] || continue
     name=$(basename "$migration")
     echo "→ $name"
-    $COMPOSE exec -T db psql -U postgres -d togga -v ON_ERROR_STOP=1 < "$migration" \
-        | grep -vE '^(CREATE|INSERT|ALTER|UPDATE|DROP) ' || true
+    if ! { echo "SET lock_timeout = '60s';"; cat "$migration"; } \
+            | $COMPOSE exec -T db psql -U postgres -d togga \
+              -v ON_ERROR_STOP=1 > "$TMP_MIG_OUT" 2>&1; then
+        echo "ERROR: migration $name failed:" >&2
+        cat "$TMP_MIG_OUT" >&2
+        exit 1
+    fi
+    # Filtra mensagens verbose de DDL idempotente (CREATE, ALTER, ...).
+    # `|| true` aqui é seguro porque o psql já saiu OK.
+    grep -vE '^(CREATE|INSERT|ALTER|UPDATE|DROP) ' "$TMP_MIG_OUT" || true
 done
 
 if [ "$PULLED" -eq 1 ]; then
