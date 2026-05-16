@@ -136,3 +136,73 @@ class TestNormalize:
 
     def test_trim(self):
         assert mod._normalize_descritor("  habeas corpus  ") == "habeas corpus"
+
+
+# ---------------- fetch_grid_for_descritor ----------------
+
+
+class TestFetchGridParam:
+    """Regression: filtro v22 só responde ao `DescritoresTo` (lista da
+    direita = selecção). `DescritoresFrom` (esquerda = disponíveis) é
+    silenciosamente ignorado e devolve grid sem filtro. Em 2026-05-15
+    o bug propagou 60k+ links bogus."""
+
+    def test_post_uses_descritores_to_not_from(self):
+        session = MagicMock()
+        response = MagicMock()
+        response.text = "<html></html>"
+        response.raise_for_status.return_value = None
+        session.post.return_value = response
+
+        mod.fetch_grid_for_descritor(session, 5065, page=2)
+
+        _, kwargs = session.post.call_args
+        data = kwargs["data"]
+        assert data.get("DescritoresTo") == "5065", (
+            "POST deve usar `DescritoresTo` — `DescritoresFrom` é ignorado"
+            " pelo backend v22."
+        )
+        assert "DescritoresFrom" not in data
+        assert data.get("Page") == "2"
+
+
+# ---------------- avg_descritores_per_acordao ----------------
+
+
+class TestAvgDescritores:
+    def test_no_job_global(self):
+        cur = MagicMock()
+        cur.fetchone.return_value = (12.5, 56)
+        conn = MagicMock()
+        conn.cursor.return_value = cur
+
+        avg, mx = mod.avg_descritores_per_acordao(conn)
+
+        assert (avg, mx) == (12.5, 56)
+        sql = cur.execute.call_args[0][0]
+        assert "tc_backfill_jobs" not in sql
+
+    def test_with_job(self):
+        cur = MagicMock()
+        cur.fetchone.return_value = (8.0, 25)
+        conn = MagicMock()
+        conn.cursor.return_value = cur
+
+        avg, mx = mod.avg_descritores_per_acordao(conn, since_job_id="job-1")
+
+        assert (avg, mx) == (8.0, 25)
+        _, params = cur.execute.call_args[0]
+        assert params == ("job-1",)
+
+    def test_null_safe(self):
+        cur = MagicMock()
+        cur.fetchone.return_value = (None, None)
+        conn = MagicMock()
+        conn.cursor.return_value = cur
+
+        assert mod.avg_descritores_per_acordao(conn) == (0.0, 0)
+
+    def test_contamination_thresholds_sane(self):
+        """Limites razoáveis: legítimo é 3-15 desc/acordao; bug deu 921."""
+        assert 30 <= mod.MAX_AVG_DESCRITORES_PER_ACORDAO <= 100
+        assert 100 <= mod.MAX_DESCRITORES_PER_ACORDAO <= 300

@@ -82,7 +82,15 @@ def fetch_grid_for_descritor(
     session: requests.Session, descritor_id: int, page: int = 1
 ) -> tuple[list[str], int]:
     """Faz POST grid filtrando por descritor. Devolve (lista de Acórdão N/YY,
-    total páginas)."""
+    total páginas).
+
+    Atenção: o form v22 tem 2 selects. `DescritoresFrom` é a lista de
+    *disponíveis* (esquerda), `DescritoresTo` é a *selecção* (direita)
+    e é a única que filtra o grid. POST com `DescritoresFrom` é
+    silenciosamente ignorado e devolve o default (acórdãos mais recentes
+    sem filtro). Bug observado em prod 2026-05-15: 60k+ links bogus
+    inseridos antes do fix.
+    """
     data = {
         "AnoAcordaoInicio": "",
         "AnoAcordaoFim": "",
@@ -95,7 +103,7 @@ def fetch_grid_for_descritor(
         "DataAcordaoInicio": "",
         "DataAcordaoFim": "",
         "Especie": "",
-        "DescritoresFrom": str(descritor_id),
+        "DescritoresTo": str(descritor_id),
         "Page": str(page),
     }
     headers = {
@@ -219,6 +227,65 @@ def compute_descritores_coverage(conn, since_job_id: str | None = None) -> tuple
     row = cur.fetchone()
     cur.close()
     return (row[0] or 0, row[1] or 0)
+
+
+def avg_descritores_per_acordao(conn, since_job_id: str | None = None) -> tuple[float, int]:
+    """Devolve (avg_descritores_por_acordao_com_links, max_descritores).
+
+    Smoke check para detectar contaminação por filtro mal aplicado.
+    Legítimo: TC v22 grid retorna pequenos subsets (1-30 acórdãos por
+    descritor); cada acórdão tem tipicamente 3-15 descritores. Bug em
+    2026-05-15: filtro `DescritoresFrom` ignorado → cada acórdão ficou
+    com TODOS os descritores processados (max 921).
+    """
+    cur = conn.cursor()
+    if since_job_id:
+        cur.execute(
+            """
+            SELECT
+              COALESCE(AVG(n)::float, 0) AS avg_n,
+              COALESCE(MAX(n)::int, 0) AS max_n
+            FROM (
+                SELECT a.id, COUNT(ad.descritor_id) AS n
+                FROM acordaos a
+                JOIN tc_backfill_jobs j ON j.job_id = %s
+                LEFT JOIN acordao_descritores ad ON ad.acordao_id = a.id
+                WHERE a.source = 'tc_official'
+                  AND j.started_at IS NOT NULL
+                  AND a.criado_em >= j.started_at
+                  AND (j.finished_at IS NULL OR a.criado_em <= j.finished_at)
+                GROUP BY a.id
+                HAVING COUNT(ad.descritor_id) > 0
+            ) s
+            """,
+            (since_job_id,),
+        )
+    else:
+        cur.execute(
+            """
+            SELECT
+              COALESCE(AVG(n)::float, 0) AS avg_n,
+              COALESCE(MAX(n)::int, 0) AS max_n
+            FROM (
+                SELECT a.id, COUNT(ad.descritor_id) AS n
+                FROM acordaos a
+                LEFT JOIN acordao_descritores ad ON ad.acordao_id = a.id
+                WHERE a.source = 'tc_official'
+                GROUP BY a.id
+                HAVING COUNT(ad.descritor_id) > 0
+            ) s
+            """,
+        )
+    row = cur.fetchone()
+    cur.close()
+    return (float(row[0] or 0), int(row[1] or 0))
+
+
+# Limites de contaminação. Acima destes, o filtro v22 não está a ser
+# aplicado (regressão do bug DescritoresFrom→DescritoresTo) e o script
+# faz exit com erro para não propagar dados podres.
+MAX_AVG_DESCRITORES_PER_ACORDAO = 50.0
+MAX_DESCRITORES_PER_ACORDAO = 150
 
 
 def upsert_descritor(conn, nome: str) -> int:
@@ -378,6 +445,25 @@ def main():
         with_desc, total, coverage_pct,
     )
 
+    avg_n, max_n = avg_descritores_per_acordao(
+        conn, since_job_id=args.since_job_id
+    )
+    logger.info(
+        "Smoke check: avg_descritores_per_acordao=%.1f max=%d (limits %.0f / %d).",
+        avg_n, max_n, MAX_AVG_DESCRITORES_PER_ACORDAO, MAX_DESCRITORES_PER_ACORDAO,
+    )
+    contamination = (
+        avg_n > MAX_AVG_DESCRITORES_PER_ACORDAO
+        or max_n > MAX_DESCRITORES_PER_ACORDAO
+    )
+    if contamination:
+        logger.error(
+            "Contaminação detectada (avg=%.1f, max=%d) — filtro v22 "
+            "provavelmente não está a aplicar. Abortar com erro para "
+            "não propagar dados podres.",
+            avg_n, max_n,
+        )
+
     if args.emit_coverage_json:
         # Sentinel `COVERAGE_JSON: …` para o worker grep-ar sem
         # contaminação de logger output (logs vão para stderr, mas
@@ -390,6 +476,9 @@ def main():
         print(f"COVERAGE_JSON: {payload}")
 
     conn.close()
+
+    if contamination:
+        sys.exit(2)
 
 
 if __name__ == "__main__":
