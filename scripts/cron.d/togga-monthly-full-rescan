@@ -1,0 +1,17 @@
+# /etc/cron.d/togga-monthly-full-rescan
+#
+# Story 4.5: 1× por mês todos os spiders fazem full re-scan ignorando
+# delta-only. Apanha publicações antigas re-editadas pelos tribunais.
+#
+# Instalação:
+#   sudo cp scripts/cron.d/togga-monthly-full-rescan /etc/cron.d/
+#   sudo chmod 644 /etc/cron.d/togga-monthly-full-rescan
+#
+# Custo: ~5-6h sequencial. Roda 1º dia do mês 02h UTC (janela calma:
+# entre overnight 18-00 e daily-update 06:30). Gate vs overnight no
+# script garante que adia se houver concorrência.
+
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+0 2 1 * * root /opt/togga/scripts/monthly-full-rescan.sh >> /var/log/togga-monthly-rescan.log 2>&1

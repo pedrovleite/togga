@@ -1,3 +1,4 @@
+import json
 import os
 from collections import deque
 from datetime import date, datetime, timedelta, timezone
@@ -772,6 +773,46 @@ async def crawler_eta(
         rate_7d=rate_row["rate_7d"] if rate_row else None,
         rate_14d=rate_row["rate_14d"] if rate_row else None,
         milestones=[EtaMilestone(**m.__dict__) for m in milestones],
+    )
+
+
+class MonthlyRescanStatus(BaseModel):
+    last_run_at: datetime | None = None
+    duration_sec: int | None = None
+    inserts_recovered: int | None = None
+    changed_flagged: int | None = None
+
+
+@router.get("/crawler/monthly-rescan-status", response_model=MonthlyRescanStatus)
+async def monthly_rescan_status(
+    admin: dict = Depends(require_admin),
+    db: asyncpg.Pool = Depends(get_db),
+) -> MonthlyRescanStatus:
+    """Story 4.5: dados do último run do monthly-full-rescan."""
+    row = await db.fetchrow(
+        """
+        SELECT criado_em, detalhes
+        FROM admin_audit_log
+        WHERE acao = 'system_monthly_rescan'
+        ORDER BY criado_em DESC
+        LIMIT 1
+        """,
+    )
+    if not row:
+        return MonthlyRescanStatus()
+    raw = row["detalhes"]
+    if isinstance(raw, str):
+        try:
+            detalhes = json.loads(raw)
+        except (ValueError, TypeError):
+            detalhes = {}
+    else:
+        detalhes = raw or {}
+    return MonthlyRescanStatus(
+        last_run_at=row["criado_em"],
+        duration_sec=detalhes.get("duration_sec"),
+        inserts_recovered=detalhes.get("inserts_recovered"),
+        changed_flagged=detalhes.get("changed_flagged"),
     )
 
 
