@@ -283,3 +283,30 @@ class TestTCOfficialParser:
             html, "https://www.tribunalconstitucional.pt/tc/acordaos/00000000.html"
         )
         assert result is None
+
+    def test_inline_spans_stay_on_same_line(self, fixture_409_2026):
+        """Regression: BS4 `get_text("\\n")` partia "Relatora: Conselheira X Y"
+        em "Relatora:\\nConselheira\\nX\\nY" porque cada `<span>` inline
+        gerava um line break. Fix: agrupar inline com espaço, só usar
+        newline em fronteiras de bloco (<p>, <div>, <br>)."""
+        t = fixture_409_2026["texto_integral"]
+        # Relator deve ficar numa única linha (mesma do "Relatora:").
+        assert "Relatora: Conselheira Mariana Canotilho" in t
+
+    def test_paragraphs_separated_by_double_newline(self, fixture_409_2026):
+        """Parágrafos legítimos (em <p>) ficam separados por linha em
+        branco. Permite frontend renderizar prose com formatação."""
+        t = fixture_409_2026["texto_integral"]
+        # Deve haver pelo menos 50 parágrafos no acórdão (o 409/2026 tem 254 <p>).
+        assert t.count("\n\n") >= 50
+
+    def test_no_runs_of_whitespace_within_lines(self, fixture_409_2026):
+        """Cada linha não deve ter runs de 2+ espaços seguidos."""
+        t = fixture_409_2026["texto_integral"]
+        assert "  " not in t
+
+    def test_relator_extracted_correctly_after_fix(self, fixture_409_2026):
+        """Sanity: o regex de relator ainda funciona após mudança no
+        formato do block_text (de \\n-separated para space-separated em
+        inline + \\n em bloco)."""
+        assert fixture_409_2026["relator"] == "Mariana Canotilho"
