@@ -31,7 +31,10 @@ class TCOfficialSpider(scrapy.Spider):
 
     # Defaults conservadores; podem ser ajustados via -a.
     YEAR_MIN_DEFAULT = 1983
-    PAGE_MAX = 50  # safety cap por ano (1212 / ~300 por página = ~5)
+    # PAGE_MAX é o cap por ano. v22 devolve 10 acordaos por página.
+    # Bumped 50→120 em 2026-05-17 após descobrir que anos recentes
+    # têm 800+ acordaos (e.g. 2024=947). 120 pages × 10 = 1200/ano máx.
+    PAGE_MAX = 120
 
     custom_settings = {
         # TC oficial pode ser mais sensível. Override conservador.
@@ -58,6 +61,11 @@ class TCOfficialSpider(scrapy.Spider):
         # limit é por ano por segurança em smoke tests.
         self.limit_per_year = int(limit) if limit else None
         self._yielded_per_year: dict[int, int] = {}
+        # Total esperado de páginas por ano, parseado a partir do
+        # "Resultado da pesquisa: N registos" da página 1. Usado em
+        # _maybe_next_page para não confiar no count de `.pager a`
+        # (pager UI mostra só ~7 links com elipsis "1 2 3 ... N").
+        self._expected_pages_per_year: dict[int, int] = {}
 
     def start_requests(self):
         for year in range(self.year_max, self.year_min - 1, -1):
@@ -109,7 +117,13 @@ class TCOfficialSpider(scrapy.Spider):
         )
         if total_match and page == 1:
             total = int(total_match.group(1).replace(".", "").replace(" ", ""))
-            logger.info("TC %d: %d acórdãos esperados.", year, total)
+            # v22 devolve 10 acordaos/page. ceil para apanhar último page parcial.
+            expected_pages = (total + 9) // 10
+            self._expected_pages_per_year[year] = expected_pages
+            logger.info(
+                "TC %d: %d acórdãos esperados em ~%d páginas.",
+                year, total, expected_pages,
+            )
 
         # Each row has an <a> linking to tribunalconstitucional.pt/tc/acordaos/YYYYNNNN.html
         urls = response.css(
@@ -146,14 +160,25 @@ class TCOfficialSpider(scrapy.Spider):
             yield self._grid_request(year=year, page=next_page)
 
     def _maybe_next_page(self, response, current_page: int):
-        # O pager tem <a> com classe "selected" para a página actual e
-        # <a href="#"> para as outras. O JS faz POST com Page=N. Como não
-        # temos JS, contamos os <a> dentro de <div class="pager"> para
-        # inferir o nº de páginas. Linkagem real é feita pelo Page form field.
+        # Bug histórico: o pager v22 renderiza só ~7 links com elipsis
+        # ("1 2 3 ... 95") para anos com muitos resultados. Contar
+        # `.pager a` subestima o total de páginas e o spider parava
+        # nas primeiras 70 acordaos por ano (real eram 800+).
+        #
+        # Fix: usar `expected_pages` parseado do "Resultado da pesquisa:
+        # N registos" na página 1, capped em PAGE_MAX como safety.
+        year = response.meta["year"]
+        expected = self._expected_pages_per_year.get(year)
+        if expected:
+            if current_page < expected and current_page < self.PAGE_MAX:
+                return current_page + 1
+            return None
+
+        # Fallback (defensivo): se algum ano não devolver o total
+        # parseable, cair de volta ao pager-link counting + cap PAGE_MAX.
         pager_links = response.css(".pager a").getall()
         if not pager_links:
             return None
-        # 4 <a> = 4 páginas. Avança se ainda não estamos na última.
         total_pages = len(pager_links)
         if current_page < total_pages and current_page < self.PAGE_MAX:
             return current_page + 1
