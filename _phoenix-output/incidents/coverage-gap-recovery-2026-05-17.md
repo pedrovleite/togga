@@ -235,34 +235,58 @@ PRD `prd-togga-coverage-gap.md` definiu 6 epics × 26 stories. Status:
 
 ---
 
-## TC oficial — gap separado (descoberto 2026-05-17 21:50 UTC)
+## TC oficial — bug de paginação descoberto + fix (2026-05-17 22:00 UTC)
 
-`tc_official` spider stagnou em 1 816 acordaos. Investigação revelou:
+`tc_official` spider stagnou em 1 816 acordaos. Investigação inicial
+focou anos não cobertos (1983-1998). Mas probe directo ao v22 revelou
+o **bug REAL**:
 
-- **1983-1998 nunca foram crawled** (16 anos × ~70 acordaos = ~1 120 missing)
-- Os 3 `tc_backfill_jobs` históricos cobriram 1999-2026 apenas
-- `tc_official_spider.__init__` defaulta `year_min = current_year` (não `YEAR_MIN_DEFAULT = 1983` como sugere o nome da constante)
-- Cron weekly `togga-tc-descritores` só busca ano corrente
-- 2003 com 38 acordaos vs 60-70 dos outros anos — provável falha parcial do backfill
+**Bug:** `_maybe_next_page` contava `<a>` elements dentro do `.pager`
+HTML. Mas v22 renderiza pager com elipsis ("1 2 3 ... 95") — só ~7
+links visíveis. Spider parava após ~70 acordaos/ano, mesmo em anos
+com 800+ acordaos REAIS.
 
-Universe estimate real: ~3 080 acordaos. Coverage actual: **59%**.
-
-**Acção 2026-05-17 21:55 UTC:**
-
-```sql
-INSERT INTO tc_backfill_jobs (idempotency_token, year_min, year_max, status)
-VALUES (gen_random_uuid(), 1983, 1998, 'queued');
--- job_id: 55f57343-121d-4d91-aa45-c47628b961d7
+**Evidência directa:**
+```
+$ curl ... AnoAcordaoInicio=2024 AnoAcordaoFim=2024 Page=1
+Resultado da pesquisa: 947 registos.   ← TC tem 947 acordaos em 2024
+$ ... | grep -c "tc/acordaos/" = 10    ← cada page = 10 acordaos
+                                       ← 947/10 = 95 páginas reais
 ```
 
-Worker `togga-tc-backfill-worker` apanha em < 5 min após overnight slot
-livre (auto-defer enquanto há containers `togga-overnight-*` activos).
+Nosso DB tinha 70/2024. Real: 947. **Coverage ~7%**.
+
+Padrão repete para todos os anos pós-1983. Universe real estimado:
+**~30 000 acordaos** (44 anos × ~700/ano avg), não 1 816.
+
+**Fix shipped (PR #119):**
+1. `parse_grid` parseia `"Resultado da pesquisa: N registos"` → calcula
+   `expected_pages = ceil(N / 10)`
+2. `_maybe_next_page` usa `expected_pages` em vez de pager HTML count
+3. `PAGE_MAX` bumped 50 → 120 para suportar anos com 1200 acordaos
+
+**Acção 2026-05-17 22:05 UTC após fix:**
+
+```sql
+DELETE FROM tc_backfill_jobs WHERE job_id='55f57343...';  -- old job (1983-1998)
+INSERT INTO tc_backfill_jobs (idempotency_token, year_min, year_max, status)
+VALUES (gen_random_uuid(), 1983, 2026, 'queued');
+-- job_id: b3a83661-d1e3-40ac-b557-4d487dbe17f9 (full range com fix)
+```
+
+Worker apanha quando overnight slot inactive (>23:28 UTC). Tempo
+estimado: **12-13h** para descobrir ~30k acordaos a 1.5s/req. ETA
+~12:00 UTC Segunda.
 
 **Follow-ups TC oficial pós-recovery:**
 
-1. **Re-do ano 2003** isolado para validar gap de 38 → ~65
-2. **Fix `tc_official_spider.__init__`** — `year_min` default → `YEAR_MIN_DEFAULT` (1983) em vez de `current_year`. Cron weekly passa a varrer tudo automaticamente
-3. **Adicionar `tc_official` ao FOCUS dinâmico** sem depender de override (estava como EXTRA_SPIDER mas override exclui-o)
+1. **Fix `tc_official_spider.__init__`** — `year_min` default →
+   `YEAR_MIN_DEFAULT` (1983) em vez de `current_year`. Cron weekly
+   passa a varrer tudo automaticamente.
+2. **Adicionar `tc_official` ao FOCUS dinâmico** (já no override durante
+   recovery, mas após recovery devia entrar no focus_logic.py).
+3. **Re-estimar universe TC** após backfill — popular `crawl_cursor.tc_official`
+   com universe size real para tracking.
 
 ---
 
