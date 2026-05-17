@@ -60,7 +60,12 @@ class BaseDGSISpider(scrapy.Spider):
         "RANDOMIZE_DOWNLOAD_DELAY": True,
     }
 
-    PERSIST_EVERY_N_PAGES = 5
+    # Post priority-fix (PR #114): cada page parse demora ~2.5min porque
+    # esperamos pelos 100 details antes do next-index. Persist a cada 5
+    # pages = 12.5 min, mas o watchdog mata @ 10min. Baixar para 2 pages
+    # = ~5min entre persists, dá margem ao watchdog e checkpoints mais
+    # frequentes (menos perda de progresso em SIGTERM).
+    PERSIST_EVERY_N_PAGES = 2
     DEFAULT_DELTA_PAGES = 10  # ~99 acórdãos/página → ~990 acórdãos no topo
 
     def __init__(self, *args, limit=None, mode=None, start_from=None,
