@@ -19,4 +19,7 @@ OVERNIGHT_HOURS=5
 # 24/7: 5 slots × 5h = 25h scheduled, ~140-160 spider-hours/dia úteis.
 # CURSOR_DEBUG=1 está ON durante o coverage gap recovery (PRD Story 1.1)
 # para alimentar a RCA paralela; remover quando recovery terminar.
-0 0,5,10,15,20 * * * root CURSOR_DEBUG=1 OVERNIGHT_HOURS=5 MAX_PARALLEL=7 /opt/togga/scripts/overnight-crawl.sh >> /var/log/togga-overnight.log 2>&1
+# FOCUS_TRIBUNAIS_OVERRIDE força incluir TRE/TRC mesmo > 70% coverage —
+# focus_logic.py considera > 70% como "done" mas a target é < 10% deficit
+# (i.e. > 90%). Remover override após gap fechar.
+0 0,5,10,15,20 * * * root CURSOR_DEBUG=1 FOCUS_TRIBUNAIS_OVERRIDE="sta stj trp trl tcas tcan tre trc" OVERNIGHT_HOURS=5 MAX_PARALLEL=7 /opt/togga/scripts/overnight-crawl.sh >> /var/log/togga-overnight.log 2>&1
