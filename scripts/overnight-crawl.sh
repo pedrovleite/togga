@@ -75,7 +75,7 @@ fi
 # o DGSI responder lento ou 429. Override `MAX_PARALLEL=N` env var
 # para emergência (ex.: voltar a 3 se detectarmos ban).
 MAX_PARALLEL="${MAX_PARALLEL:-4}"
-WATCHDOG_STALL_MIN="${WATCHDOG_STALL_MIN:-10}"
+WATCHDOG_STALL_MIN="${WATCHDOG_STALL_MIN:-25}"
 OVERNIGHT_HOURS="${OVERNIGHT_HOURS:-8}"
 
 # Janela configurável via OVERNIGHT_HOURS. Default 8h (modo nocturno).
