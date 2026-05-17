@@ -156,6 +156,10 @@ run_spider() {
     # Story 1.1: propaga CURSOR_DEBUG ao container + monta /var/log/togga
     # para o cursor_debug.emit() escrever NDJSON. Sem o passthrough +
     # bind-mount o ficheiro fica preso dentro do container efémero.
+    #
+    # Coverage gap recovery (2026-05-17): DOWNLOAD_DELAY override 2.0→1.5
+    # (robots.txt mínimo 1s, +50% headroom). +33% throughput por spider.
+    # Reverter para 2.0 default quando recovery terminar.
     docker compose -f docker-compose.prod.yml --profile crawl run --rm \
         --name "$container" \
         -e "CURSOR_DEBUG=${CURSOR_DEBUG:-0}" \
@@ -163,6 +167,7 @@ run_spider() {
         crawler \
         scrapy crawl "$s" \
         -a two_phase=false \
+        -s "DOWNLOAD_DELAY=${DOWNLOAD_DELAY:-1.5}" \
         -s CLOSESPIDER_TIMEOUT=$timeout \
         2>&1 \
         | grep -vE 'ScrapyDeprecationWarning|\[py\.warnings\] WARNING' \

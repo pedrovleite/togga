@@ -10,16 +10,11 @@
 HC_PING_URL=https://hc-ping.com/5b1f4d00-48ed-4a6b-bb87-9398b2e7da4b
 OVERNIGHT_HOURS=5
 
-# Intermediate A (PRD review 2026-05-16): weekend bumps MAX_PARALLEL
-# de 4 → 6. Ingestão weekday em média 10-15k/dia, weekend 5-8k/dia
-# (DGSI publica menos sex-sáb-dom). VPS (4 vCPU, 7.6GB RAM, 5.5GB free)
-# tem folga: spiders são I/O-bound a 2s/req, 6 paralelos = 3 req/s
-# agregados, longe de saturar. Os crons competidores
-# `togga-tc-descritores` e `togga-universe-discover` foram movidos
-# para meio-de-semana para libertar bandwidth no weekend.
+# Coverage gap recovery (PRD 2026-05-17): MAX_PARALLEL=7 + cron every
+# 5h (em vez de 6h) para ~24h/dia de crawl coverage. DOWNLOAD_DELAY no
+# scrapy crawl baixado para 1.5s (respeitando robots.txt min 1s com
+# 50% headroom). flock no overnight-crawl.sh previne overlap. Temporário
+# até o gap fechar — depois reverter para 6/4 paralelos + 2.0s delay.
 
-# Weekday (Mon=1..Fri=5): 4 slots × 5h × 4 paralelos.
-0 0,6,12,18 * * 1-5 root OVERNIGHT_HOURS=5 MAX_PARALLEL=4 /opt/togga/scripts/overnight-crawl.sh >> /var/log/togga-overnight.log 2>&1
-
-# Weekend (Sat=6, Sun=0): mesma cadência, 6 paralelos.
-0 0,6,12,18 * * 6,0 root OVERNIGHT_HOURS=5 MAX_PARALLEL=6 /opt/togga/scripts/overnight-crawl.sh >> /var/log/togga-overnight.log 2>&1
+# 24/7: 5 slots × 5h = 25h scheduled, ~140-160 spider-hours/dia úteis.
+0 0,5,10,15,20 * * * root OVERNIGHT_HOURS=5 MAX_PARALLEL=7 /opt/togga/scripts/overnight-crawl.sh >> /var/log/togga-overnight.log 2>&1
