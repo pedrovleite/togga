@@ -235,6 +235,106 @@ PRD `prd-togga-coverage-gap.md` definiu 6 epics × 26 stories. Status:
 
 ---
 
+## Plano de 4 fases para 100% coverage
+
+Cobertura `DB / Universe = 99%` ≠ 100% real. O gap residual pode ter 3
+fontes: universe sobreestimado, positions ainda não visitadas, ou falhas
+durante o pass (timeouts skipped por errback Start+99). Para fechar
+100% (ou declarar formalmente impossível) seguir o pipeline:
+
+### Fase 1 — Full pass natural (em curso 2026-05-17)
+
+Deixar cada spider correr até `cursor = estimated_universe_size`.
+Durante recovery aggressive cron com `FOCUS_TRIBUNAIS_OVERRIDE`, cada
+tribunal acaba por ter `cursor` igual ao seu universe ao fim de 1-3
+slots dependendo do tamanho.
+
+**Critério de saída:** `crawl_cursor.last_start >= estimated_universe_size`
+para os 8 tribunais. Marcado pelo spider's `_reached_end_of_index = True`
+no `closed()` hook.
+
+**Output da fase:** snapshot honesto de `coverage_real = DB / Universe`
+após visitar cada position pelo menos uma vez nesta recovery.
+
+### Fase 2 — Triagem pós-pass
+
+Para cada tribunal, comparar coverage_real com 100%:
+
+| Coverage_real | Diagnóstico provável | Acção |
+|---|---|---|
+| ≥ 99.5% | Universe estimate ~correcto, 0-50 acordaos a faltar (universo crescente) | Declarar done; daily delta apanha o resto |
+| 95-99.5% | Provavelmente combo de universe overestimate + algumas skip+99 do errback | Fase 3 — re-pass |
+| < 95% | Universe estimate errado OU falhas extensivas | Fase 4 — re-estimação |
+
+### Fase 3 — Re-pass agressivo
+
+Para tribunais identificados na Fase 2 (coverage_real 95-99.5%):
+
+```sql
+-- Reset cursor para 1 para tribunais alvo
+UPDATE crawl_cursor
+SET last_start = 1,
+    last_completed_full_pass_at = NULL,
+    consecutive_zero_inserts = 0
+WHERE tribunal IN (...);
+```
+
+Próximo slot do cron faz NOVO full pass. Cada repetição apanha ~50-90%
+das positions que falharam na anterior (timeouts são tipicamente
+transientes; segundo run resolve a maioria). Cap recomendado: 2 re-passes
+por tribunal antes de declarar "good enough".
+
+**Custo:** ~45h spider-time por tribunal grande (STA, STJ) por re-pass.
+Realisticamente fazer só para os 4 pequenos (TCAN, TCAS, TRE, TRC) que
+demoram <15h cada.
+
+### Fase 4 — Re-estimação de universe
+
+Se algum tribunal estagnar persistentemente em coverage_real < 95%
+após 2-3 full passes, o `estimated_universe_size` provavelmente está
+inflado. Causas:
+
+- DGSI removeu acordaos do índice ao longo do tempo
+- Universe foi calculado num momento de pico
+- Bug no `discover_universe.py` (probe do "Last page" link)
+
+Re-run da estimação:
+
+```bash
+ssh togga 'cd /opt/togga && docker compose -f docker-compose.prod.yml \
+    --profile crawl run --rm crawler \
+    python -m crawler.scripts.discover_universe --tribunal=TCAN'
+```
+
+Script faz binary search ao Start values do DGSI para identificar o
+último Start com hits, depois calcula universe baseado em pagination
+estrutural. UPSERT em `crawl_cursor.estimated_universe_size` com timestamp.
+
+Após re-estimação, coverage_real recalcula automaticamente. Se ainda
+< 95%, aceitar como ceiling real e mover para "monitoring mode" (só
+daily delta, sem backfill).
+
+### Critério final de "done" por tribunal
+
+| Cenário | Conclusão | Acção |
+|---|---|---|
+| coverage_real ≥ 99.5% | ✅ Done | Mark `last_completed_full_pass_at` + delta-only mode |
+| 95-99.5% após Fase 3 | ✅ Done (universe + transient) | Mark + accept |
+| < 95% após Fase 4 | ⚠️ Ceiling estrutural | Document gap + delta-only mode |
+
+### Estimativa de tempo total até 100%
+
+- **Fase 1**: já em curso, completa ~Terça 09:00 UTC (bottleneck STA)
+- **Fase 2**: < 1h (queries + análise)
+- **Fase 3**: 2-3 dias adicionais se 3-4 tribunais precisarem
+- **Fase 4**: 1h por tribunal estagnado
+
+Realistic: gap residual zerado até **Quarta/Quinta 2026-05-19/20** se
+seguirmos as 4 fases. Versão "good enough" (≥ 95% em todos) pronta
+~Terça noite UTC.
+
+---
+
 ## Apêndice: comandos úteis
 
 ### Monitorar recovery em tempo real
