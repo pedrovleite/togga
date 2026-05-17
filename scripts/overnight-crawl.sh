@@ -77,11 +77,21 @@ fi
 MAX_PARALLEL="${MAX_PARALLEL:-4}"
 WATCHDOG_STALL_MIN="${WATCHDOG_STALL_MIN:-25}"
 OVERNIGHT_HOURS="${OVERNIGHT_HOURS:-8}"
+# OVERNIGHT_SECONDS overrides OVERNIGHT_HOURS quando definido — permite
+# valores fraccionários (ex.: 16200s = 4.5h) impossíveis em integer
+# bash. Usado para garantir que o slot termina ANTES do próximo cron
+# firing, deixando buffer para post-tasks (Meilisearch reindex etc.).
+OVERNIGHT_SECONDS="${OVERNIGHT_SECONDS:-}"
 
-# Janela configurável via OVERNIGHT_HOURS. Default 8h (modo nocturno).
-# No modo aggressive corre 4×/dia com OVERNIGHT_HOURS=5.
+# Janela configurável via OVERNIGHT_HOURS ou OVERNIGHT_SECONDS.
+# Default 8h (modo nocturno). No modo aggressive cron usa 4.5h via
+# OVERNIGHT_SECONDS=16200 para evitar overlap com slot seguinte.
 NOW=$(date +%s)
-END=$(( NOW + OVERNIGHT_HOURS * 3600 ))
+if [ -n "$OVERNIGHT_SECONDS" ]; then
+    END=$(( NOW + OVERNIGHT_SECONDS ))
+else
+    END=$(( NOW + OVERNIGHT_HOURS * 3600 ))
+fi
 TOTAL=$((END - NOW))
 
 START=$(date +%s)

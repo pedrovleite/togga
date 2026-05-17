@@ -9,6 +9,11 @@
 
 HC_PING_URL=https://hc-ping.com/5b1f4d00-48ed-4a6b-bb87-9398b2e7da4b
 OVERNIGHT_HOURS=5
+# OVERNIGHT_SECONDS=16200 (4.5h) deixa 30min buffer para post-tasks
+# (Meilisearch reindex ~5min + ping healthcheck). Sem este buffer o slot
+# de 5h estendia-se até ~5h04min e o cron seguinte (de 5h em 5h) era
+# bloqueado pelo flock. Aplicado em 2026-05-17 21:30 UTC pós-incidente.
+OVERNIGHT_SECONDS=16200
 
 # Coverage gap recovery (PRD 2026-05-17): MAX_PARALLEL=7 + cron every
 # 5h (em vez de 6h) para ~24h/dia de crawl coverage. DOWNLOAD_DELAY no
