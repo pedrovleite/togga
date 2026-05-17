@@ -235,6 +235,37 @@ PRD `prd-togga-coverage-gap.md` definiu 6 epics × 26 stories. Status:
 
 ---
 
+## TC oficial — gap separado (descoberto 2026-05-17 21:50 UTC)
+
+`tc_official` spider stagnou em 1 816 acordaos. Investigação revelou:
+
+- **1983-1998 nunca foram crawled** (16 anos × ~70 acordaos = ~1 120 missing)
+- Os 3 `tc_backfill_jobs` históricos cobriram 1999-2026 apenas
+- `tc_official_spider.__init__` defaulta `year_min = current_year` (não `YEAR_MIN_DEFAULT = 1983` como sugere o nome da constante)
+- Cron weekly `togga-tc-descritores` só busca ano corrente
+- 2003 com 38 acordaos vs 60-70 dos outros anos — provável falha parcial do backfill
+
+Universe estimate real: ~3 080 acordaos. Coverage actual: **59%**.
+
+**Acção 2026-05-17 21:55 UTC:**
+
+```sql
+INSERT INTO tc_backfill_jobs (idempotency_token, year_min, year_max, status)
+VALUES (gen_random_uuid(), 1983, 1998, 'queued');
+-- job_id: 55f57343-121d-4d91-aa45-c47628b961d7
+```
+
+Worker `togga-tc-backfill-worker` apanha em < 5 min após overnight slot
+livre (auto-defer enquanto há containers `togga-overnight-*` activos).
+
+**Follow-ups TC oficial pós-recovery:**
+
+1. **Re-do ano 2003** isolado para validar gap de 38 → ~65
+2. **Fix `tc_official_spider.__init__`** — `year_min` default → `YEAR_MIN_DEFAULT` (1983) em vez de `current_year`. Cron weekly passa a varrer tudo automaticamente
+3. **Adicionar `tc_official` ao FOCUS dinâmico** sem depender de override (estava como EXTRA_SPIDER mas override exclui-o)
+
+---
+
 ## Plano de 4 fases para 100% coverage
 
 Cobertura `DB / Universe = 99%` ≠ 100% real. O gap residual pode ter 3
