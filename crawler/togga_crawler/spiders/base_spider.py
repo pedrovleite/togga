@@ -509,8 +509,14 @@ class BaseDGSISpider(scrapy.Spider):
             full_url = urljoin(self.base_url + "/", href)
             full_url = self._with_expand_section(full_url)
             self._count += 1
+            # Priority 10 (HIGH): garante que details são processados antes
+            # do próximo index. Sem isto, Scrapy LIFO + queue mete next-index
+            # à frente de 100 details ainda por correr → cursor corre à frente
+            # dos items e quando CLOSESPIDER_TIMEOUT bate, ~99% dos details
+            # ficam na queue e morrem. Root cause do coverage gap.
             yield scrapy.Request(
-                full_url, callback=self.parse_acordao, dont_filter=False
+                full_url, callback=self.parse_acordao,
+                dont_filter=False, priority=10,
             )
 
         # Cap por fase
@@ -574,11 +580,15 @@ class BaseDGSISpider(scrapy.Spider):
 
         if best_href:
             next_url = urljoin(response.url, best_href)
+            # Priority -10 (LOW): garante que next-index só corre depois de
+            # TODOS os details já yieldados estarem processados. Cursor
+            # passa a avançar 1:1 com items completados.
             yield scrapy.Request(
                 next_url,
                 callback=self.parse_index,
                 meta={"phase": phase},
                 dont_filter=True,
+                priority=-10,
             )
             return
 
