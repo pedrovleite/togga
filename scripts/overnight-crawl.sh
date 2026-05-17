@@ -168,6 +168,8 @@ run_spider() {
         scrapy crawl "$s" \
         -a two_phase=false \
         -s "DOWNLOAD_DELAY=${DOWNLOAD_DELAY:-1.5}" \
+        -s "DOWNLOAD_TIMEOUT=${DOWNLOAD_TIMEOUT:-60}" \
+        -s "RETRY_TIMES=${RETRY_TIMES:-4}" \
         -s CLOSESPIDER_TIMEOUT=$timeout \
         2>&1 \
         | grep -vE 'ScrapyDeprecationWarning|\[py\.warnings\] WARNING' \
