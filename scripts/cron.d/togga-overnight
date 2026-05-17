@@ -17,4 +17,6 @@ OVERNIGHT_HOURS=5
 # até o gap fechar — depois reverter para 6/4 paralelos + 2.0s delay.
 
 # 24/7: 5 slots × 5h = 25h scheduled, ~140-160 spider-hours/dia úteis.
-0 0,5,10,15,20 * * * root OVERNIGHT_HOURS=5 MAX_PARALLEL=7 /opt/togga/scripts/overnight-crawl.sh >> /var/log/togga-overnight.log 2>&1
+# CURSOR_DEBUG=1 está ON durante o coverage gap recovery (PRD Story 1.1)
+# para alimentar a RCA paralela; remover quando recovery terminar.
+0 0,5,10,15,20 * * * root CURSOR_DEBUG=1 OVERNIGHT_HOURS=5 MAX_PARALLEL=7 /opt/togga/scripts/overnight-crawl.sh >> /var/log/togga-overnight.log 2>&1
