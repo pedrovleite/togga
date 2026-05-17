@@ -8,6 +8,7 @@ import scrapy
 
 from parsers.acordao_parser import parse_acordao
 from parsers.index_parser import parse_index_page
+from togga_crawler import cursor_debug
 from togga_crawler.delta_mode_logic import (
     DEFAULT_DELTA_THRESHOLD_PCT,
     DEFAULT_LOOKBACK_BUFFER,
@@ -102,6 +103,9 @@ class BaseDGSISpider(scrapy.Spider):
         # decidir a sequência de zero_inserts consecutivos.
         self._run_inserts_count = 0
         self._reached_end_of_index = False
+        # Story 1.1: run_id estável por instância, correlaciona persist
+        # events com next_page events no NDJSON debug log.
+        self._cursor_debug_run_id = cursor_debug.new_run_id()
 
     # ---------------- cursor persistence ----------------
 
@@ -266,6 +270,19 @@ class BaseDGSISpider(scrapy.Spider):
             # high water mark anterior. NUNCA regredir o cursor — usar
             # max do que vimos contra o que já estava persistido.
             new_start = max(self._max_start_seen, prev_last_start)
+
+            cursor_debug.emit(
+                "persist",
+                spider=self.tribunal,
+                run_id=self._cursor_debug_run_id,
+                prev_last_start=prev_last_start,
+                max_start_seen=self._max_start_seen,
+                new_start=new_start,
+                jump=new_start - prev_last_start,
+                inserts_this_run=inserts_this_run,
+                reached_end_hint=self._reached_end_of_index,
+                finished=finished,
+            )
 
             new_consecutive, should_mark_full_pass = compute_full_pass_decision(
                 new_start=new_start,
@@ -500,6 +517,29 @@ class BaseDGSISpider(scrapy.Spider):
                 if start_val > current_start and (best_start is None or start_val < best_start):
                     best_start = start_val
                     best_href = href
+
+        # Story 1.1: regista o universo de Start values descobertos na
+        # página + qual o picked (best_href) + se a response veio da cache.
+        # Crítico para H5 (HTTPCACHE poison) e H2 (Lotus Notes "Last page").
+        if cursor_debug.is_enabled():
+            all_starts = []
+            for href in next_links:
+                m = re.search(r"Start=(\d+)", href)
+                if m:
+                    all_starts.append(int(m.group(1)))
+            cursor_debug.emit(
+                "next_page",
+                spider=self.tribunal,
+                run_id=self._cursor_debug_run_id,
+                phase=phase,
+                current_start=current_start,
+                picked_href=best_href,
+                best_start=best_start,
+                all_next_starts=sorted(set(all_starts)),
+                next_links_count=len(next_links),
+                response_from_cache=cursor_debug.response_from_cache(response),
+                response_url=response.url,
+            )
 
         if best_href:
             next_url = urljoin(response.url, best_href)
