@@ -153,8 +153,14 @@ run_spider() {
     # `delta_pages=3`. Resultado: zero duplicação. Aumento marginal de
     # risco caso daily-update falhe um dia (mitigado pelo rate-drop alert
     # da Story 3.3).
+    # Story 1.1: propaga CURSOR_DEBUG ao container + monta /var/log/togga
+    # para o cursor_debug.emit() escrever NDJSON. Sem o passthrough +
+    # bind-mount o ficheiro fica preso dentro do container efémero.
     docker compose -f docker-compose.prod.yml --profile crawl run --rm \
-        --name "$container" crawler \
+        --name "$container" \
+        -e "CURSOR_DEBUG=${CURSOR_DEBUG:-0}" \
+        -v /var/log/togga:/var/log/togga \
+        crawler \
         scrapy crawl "$s" \
         -a two_phase=false \
         -s CLOSESPIDER_TIMEOUT=$timeout \
