@@ -253,7 +253,8 @@ class BaseDGSISpider(scrapy.Spider):
                 cur.execute(
                     """
                     SELECT consecutive_zero_inserts, estimated_universe_size,
-                           last_completed_full_pass_at, last_start
+                           last_completed_full_pass_at, last_start,
+                           max_cursor_jump_per_persist
                     FROM crawl_cursor WHERE tribunal = %s
                     """,
                     (self.tribunal,),
@@ -263,6 +264,7 @@ class BaseDGSISpider(scrapy.Spider):
             universe_size = row[1] if row else None
             had_full_pass = bool(row[2]) if row and row[2] else False
             prev_last_start = row[3] if row and row[3] else 1
+            max_jump = row[4] if row and row[4] else 1000
 
             # Story 1.1 safety: em delta mode, `_max_start_seen` arranca
             # em `cursor_start = last_start - LOOKBACK`. Se o run terminou
@@ -270,6 +272,7 @@ class BaseDGSISpider(scrapy.Spider):
             # high water mark anterior. NUNCA regredir o cursor — usar
             # max do que vimos contra o que já estava persistido.
             new_start = max(self._max_start_seen, prev_last_start)
+            jump = new_start - prev_last_start
 
             cursor_debug.emit(
                 "persist",
@@ -278,11 +281,39 @@ class BaseDGSISpider(scrapy.Spider):
                 prev_last_start=prev_last_start,
                 max_start_seen=self._max_start_seen,
                 new_start=new_start,
-                jump=new_start - prev_last_start,
+                jump=jump,
                 inserts_this_run=inserts_this_run,
                 reached_end_hint=self._reached_end_of_index,
                 finished=finished,
             )
+
+            # Story 1.3 hard limit: rejeita advance > max_cursor_jump_per_persist.
+            # Bypass se:
+            #  - prev_last_start == 0/1 (first-ever run — bootstrap legítimo)
+            #  - jump <= 0 (full_pass reset ou no-op — não é advance)
+            # Quando bloqueia, mantém prev_last_start no DB (cursor não anda),
+            # emite NDJSON `jump_rejected` + logger.error e RETORNA sem
+            # tocar mais nada. O re-run subsequente vai re-tentar e o
+            # operador vê o evento no cursor-debug-*.log.
+            if jump > max_jump and prev_last_start > 1:
+                logger.error(
+                    "%s: cursor jump BLOCKED — prev=%d, attempted=%d, "
+                    "jump=%d > max=%d (run_id=%s)",
+                    self.tribunal, prev_last_start, new_start, jump,
+                    max_jump, self._cursor_debug_run_id,
+                )
+                cursor_debug.emit(
+                    "jump_rejected",
+                    spider=self.tribunal,
+                    run_id=self._cursor_debug_run_id,
+                    prev_last_start=prev_last_start,
+                    attempted_new_start=new_start,
+                    jump=jump,
+                    max_allowed=max_jump,
+                    max_start_seen=self._max_start_seen,
+                    reached_end_hint=self._reached_end_of_index,
+                )
+                return
 
             new_consecutive, should_mark_full_pass = compute_full_pass_decision(
                 new_start=new_start,
