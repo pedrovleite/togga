@@ -67,6 +67,10 @@ class BaseDGSISpider(scrapy.Spider):
     # frequentes (menos perda de progresso em SIGTERM).
     PERSIST_EVERY_N_PAGES = 2
     DEFAULT_DELTA_PAGES = 10  # ~99 acórdãos/página → ~990 acórdãos no topo
+    # Quando DGSI dá timeout fatal num next-index (RETRY_TIMES exhausted),
+    # saltamos Start+99 para preservar a chain de paginação. Cap previne
+    # runaway: até 5 fallbacks = max 495 positions skipped por run.
+    MAX_INDEX_FALLBACKS = 5
 
     def __init__(self, *args, limit=None, mode=None, start_from=None,
                  delta_pages=None, two_phase="true", force_backfill="false",
@@ -588,10 +592,18 @@ class BaseDGSISpider(scrapy.Spider):
             # Priority -10 (LOW): garante que next-index só corre depois de
             # TODOS os details já yieldados estarem processados. Cursor
             # passa a avançar 1:1 com items completados.
+            # `errback` apanha timeouts fatais (RETRY_TIMES exhausted) e
+            # salta Start+99 para preservar paginação (ver
+            # `handle_index_failure`). `fallback_count=0` inicia o
+            # contador — herdado/incrementado em cada fallback.
             yield scrapy.Request(
                 next_url,
                 callback=self.parse_index,
-                meta={"phase": phase},
+                errback=self.handle_index_failure,
+                meta={
+                    "phase": phase,
+                    "fallback_count": response.meta.get("fallback_count", 0),
+                },
                 dont_filter=True,
                 priority=-10,
             )
@@ -607,6 +619,72 @@ class BaseDGSISpider(scrapy.Spider):
         if phase in ("continue", "continue_only"):
             self._reached_end_of_index = True
             self._persist_cursor()
+
+    def handle_index_failure(self, failure):
+        """Errback para next-index requests que esgotaram RETRY_TIMES.
+
+        Sem este handler, um timeout fatal numa index page mata a chain de
+        paginação: spider fica sem next-index na queue, drena os details
+        pendentes, fecha "finished" com cursor parado. Recovery perde
+        2-3h até próximo cron slot.
+
+        Estratégia: saltar Start+99 (a próxima página esperada). Perde os
+        99 acordaos da página falhada nesta run; serão capturados na
+        próxima full re-scan ou se o watchdog re-fizer recovery. Mas
+        preserva o resto do slot (~4h × ~30 pos/min = ~7k positions).
+
+        Cap em MAX_INDEX_FALLBACKS para prevenir runaway se DGSI estiver
+        totalmente down (saltar 5 × 99 = 495 positions e desistir).
+        """
+        request = failure.request
+        meta = request.meta or {}
+        phase = meta.get("phase", "continue")
+        fallback_count = meta.get("fallback_count", 0)
+
+        m = re.search(r"Start=(\d+)", request.url)
+        failed_start = int(m.group(1)) if m else 0
+
+        if fallback_count >= self.MAX_INDEX_FALLBACKS:
+            logger.error(
+                "%s: index fallback cap reached (%d) at failed Start=%d — "
+                "giving up paginação para este slot",
+                self.tribunal, self.MAX_INDEX_FALLBACKS, failed_start,
+            )
+            cursor_debug.emit(
+                "index_fallback_capped",
+                spider=self.tribunal,
+                run_id=self._cursor_debug_run_id,
+                failed_start=failed_start,
+                fallback_count=fallback_count,
+                failure_type=str(failure.type.__name__) if failure.type else None,
+            )
+            return
+
+        next_start = failed_start + 99
+        new_url = re.sub(r"Start=\d+", f"Start={next_start}", request.url)
+        logger.warning(
+            "%s: next-index timeout @ Start=%d — fallback para Start=%d "
+            "(fallback #%d/%d)",
+            self.tribunal, failed_start, next_start,
+            fallback_count + 1, self.MAX_INDEX_FALLBACKS,
+        )
+        cursor_debug.emit(
+            "index_fallback",
+            spider=self.tribunal,
+            run_id=self._cursor_debug_run_id,
+            failed_start=failed_start,
+            next_start=next_start,
+            fallback_count=fallback_count + 1,
+            failure_type=str(failure.type.__name__) if failure.type else None,
+        )
+        return scrapy.Request(
+            new_url,
+            callback=self.parse_index,
+            errback=self.handle_index_failure,
+            meta={"phase": phase, "fallback_count": fallback_count + 1},
+            dont_filter=True,
+            priority=-10,
+        )
 
     @staticmethod
     def _with_expand_section(url: str) -> str:
