@@ -215,5 +215,6 @@ docker compose -f docker-compose.prod.yml exec -T db psql -U postgres -d togga -
     "INSERT INTO admin_audit_log (admin_id, acao, detalhes) VALUES (NULL, 'system_overnight_crawl', '{\"duracao_seg\": $ELAPSED, \"novos\": $NOVOS, \"total\": $COUNT_AFTER, \"parallel\": $MAX_PARALLEL}'::jsonb);" \
     > /dev/null 2>&1 || true
 
-# Rotação 30 dias
+# Rotação 30 dias (overnight logs + cursor-debug NDJSON da Story 1.1)
 find "$LOG_DIR" -name 'overnight-*.log' -mtime +30 -delete 2>/dev/null || true
+find "$LOG_DIR" -name 'cursor-debug-*.log' -mtime +30 -delete 2>/dev/null || true
