@@ -20,7 +20,7 @@ CREATE TABLE public.acordaos (
     votacao         VARCHAR(200),
     meio_processual VARCHAR(200),
     decisao_resumo  TEXT,
-    area_tematica   VARCHAR(100),
+    area_tematica   VARCHAR(500),
     seccao          VARCHAR(100),
     n_convencional  VARCHAR(100),
     n_documento     VARCHAR(200),

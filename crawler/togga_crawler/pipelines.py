@@ -20,7 +20,7 @@ VARCHAR_LIMITS = {
     "relator": 200,
     "votacao": 200,
     "meio_processual": 200,
-    "area_tematica": 100,
+    "area_tematica": 500,
     "seccao": 100,
     "n_convencional": 100,
     "n_documento": 200,
