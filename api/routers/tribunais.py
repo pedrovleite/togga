@@ -9,17 +9,15 @@ router = APIRouter()
 
 @router.get("")
 async def list_tribunais(db: asyncpg.Pool = Depends(get_db)) -> list[dict]:
-    """List all tribunais with acordao counts."""
-    # Soft-deleted (`removed_at IS NOT NULL`) é exclusão lógica para
-    # acórdãos que perderam fonte; não deve aparecer nos counts.
+    """List all tribunais with acordao counts.
+
+    Lê de `mv_stats_por_tribunal` (migration 022) — pré-agregada,
+    refresh automático em `close_spider` de cada crawler run.
+    """
     rows = await db.fetch(
         """
-        SELECT tribunal, COUNT(*) AS total,
-               MIN(data_sessao) AS primeiro_acordao,
-               MAX(data_sessao) AS ultimo_acordao
-        FROM acordaos
-        WHERE removed_at IS NULL
-        GROUP BY tribunal
+        SELECT tribunal, total, primeiro_acordao, ultimo_acordao
+        FROM mv_stats_por_tribunal
         ORDER BY total DESC
         """
     )
