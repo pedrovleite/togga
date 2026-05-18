@@ -33,8 +33,15 @@ def compute_full_pass_decision(
       (nada novo neste pass; precisa de outro para confirmar).
     - !reached_end → não toca `consecutive`
       (run incompleto não conta — não chegou ao fim do índice).
-    - Marca `full_pass` apenas se reached_end E consecutive ≥ 2
-      E ainda não estava marcado (evita touch repetido em DB).
+    - Marca `full_pass` se reached_end E consecutive ≥ 2 — refresca
+      `last_completed_full_pass_at` em CADA full pass (não só na
+      primeira), para a coluna representar "última full pass" e não
+      apenas "primeira full pass alguma vez feita".
+
+    `had_full_pass` deixou de gating a marcação. Antes, runs de
+    recovery / force_backfill chegavam ao fim mas não actualizavam a
+    timestamp porque `had_full_pass` já era True desde a primeira vez.
+    Resultado: dashboards e monitoring mostravam datas estagnadas.
     """
     reached_end = reached_end_hint or (
         universe_size is not None and new_start >= universe_size
@@ -43,5 +50,5 @@ def compute_full_pass_decision(
         new_consecutive = 0 if inserts_this_run > 0 else prev_consecutive + 1
     else:
         new_consecutive = prev_consecutive
-    should_mark = reached_end and new_consecutive >= 2 and not had_full_pass
+    should_mark = reached_end and new_consecutive >= 2
     return new_consecutive, should_mark

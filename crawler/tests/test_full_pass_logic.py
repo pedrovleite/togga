@@ -73,7 +73,12 @@ class TestReachedEndZeroInserts:
         assert new_consec == 2
         assert mark is True
 
-    def test_already_marked_does_not_re_mark(self):
+    def test_already_marked_re_marks_to_refresh_timestamp(self):
+        """Mesmo já tendo full_pass, novo pass com 2+ consecutive=0 refresca.
+
+        A coluna `last_completed_full_pass_at` representa a ÚLTIMA
+        full pass, não a primeira — utility para monitoring.
+        """
         new_consec, mark = compute_full_pass_decision(
             new_start=89_800,
             inserts_this_run=0,
@@ -82,7 +87,7 @@ class TestReachedEndZeroInserts:
             had_full_pass=True,
         )
         assert new_consec == 3
-        assert mark is False
+        assert mark is True
 
 
 class TestAbortedRunsDoNotCount:
