@@ -48,8 +48,9 @@ _MESES = {
 #   - "Lisboa, 23.09.2008" (numérico DD.MM.YYYY)
 #   - "Lisboa, 1992.10.12" (numérico YYYY.MM.DD ISO-like, anos antigos)
 #
-# Todos os patterns aceitam: vírgula opcional + whitespace opcional após.
-_LISBOA_PREFIX = r"Lisboa[,]?\s*"
+# Todos os patterns aceitam: vírgula/ponto opcionais + whitespace opcional.
+# Pre-2005 muitos acordaos usam "Lisboa." em vez de "Lisboa,".
+_LISBOA_PREFIX = r"Lisboa[,.]?\s*"
 
 _RE_LISBOA_DATE = re.compile(
     _LISBOA_PREFIX
