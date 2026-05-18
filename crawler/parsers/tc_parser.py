@@ -41,9 +41,16 @@ _MESES = {
     "outubro": 10, "novembro": 11, "dezembro": 12,
 }
 
-# "Lisboa, 8 de maio de 2026" — captura única assinatura final do acórdão.
+# "Lisboa, 8 de maio de 2026" (modern) ou "Lisboa 7 de Fevereiro de 1996"
+# (pre-1996 muitas vezes sem vírgula entre Lisboa e o dia).
 _RE_LISBOA_DATE = re.compile(
-    r"Lisboa,\s*(\d{1,2})\s+de\s+([A-Za-zçÇãáéíóúâêôÁÉÍÓÚÂÊÔÃ]+)\s+de\s+(\d{4})",
+    r"Lisboa,?\s+(\d{1,2})\s+de\s+([A-Za-zçÇãáéíóúâêôÁÉÍÓÚÂÊÔÃ]+)\s+de\s+(\d{4})",
+    re.IGNORECASE,
+)
+# "Lisboa, 23.09.2008" — formato numérico DD.MM.YYYY ou DD/MM/YYYY ou
+# DD-MM-YYYY usado em alguns anos (~2007-2009 + alguns esparsos).
+_RE_LISBOA_DATE_NUMERIC = re.compile(
+    r"Lisboa,?\s+(\d{1,2})[./\-](\d{1,2})[./\-](\d{4})",
     re.IGNORECASE,
 )
 
@@ -135,22 +142,36 @@ def _compute_hash(data: dict) -> str:
 
 
 def _parse_lisboa_date(text: str) -> Optional[str]:
-    """Procura a assinatura 'Lisboa, DD de MES de YYYY' e devolve ISO."""
+    """Procura a assinatura de data e devolve ISO YYYY-MM-DD.
+
+    Suporta dois formatos:
+    - Textual: "Lisboa[,] DD de MES de YYYY" (assinatura padrão pós-2010)
+    - Numérico: "Lisboa[,] DD.MM.YYYY" / DD/MM/YYYY / DD-MM-YYYY
+      (anos 2007-2009 + esparsos)
+    """
     m = _RE_LISBOA_DATE.search(text)
-    if not m:
-        return None
-    day = int(m.group(1))
-    mes_raw = m.group(2).lower()
-    # Tolera "março" e "marco"; remove acentos comuns.
-    mes_key = (mes_raw
-               .replace("á", "a").replace("é", "e").replace("ç", "c"))
-    month = _MESES.get(mes_key)
-    if not month:
-        return None
-    year = int(m.group(3))
-    if year < 1983 or year > 2099:
-        return None
-    return f"{year:04d}-{month:02d}-{day:02d}"
+    if m:
+        day = int(m.group(1))
+        mes_raw = m.group(2).lower()
+        # Tolera "março" e "marco"; remove acentos comuns.
+        mes_key = (mes_raw
+                   .replace("á", "a").replace("é", "e").replace("ç", "c"))
+        month = _MESES.get(mes_key)
+        if month:
+            year = int(m.group(3))
+            if 1983 <= year <= 2099 and 1 <= day <= 31:
+                return f"{year:04d}-{month:02d}-{day:02d}"
+
+    # Fallback ao formato numérico (~640 acordaos pre-fix usavam isto).
+    m_num = _RE_LISBOA_DATE_NUMERIC.search(text)
+    if m_num:
+        day = int(m_num.group(1))
+        month = int(m_num.group(2))
+        year = int(m_num.group(3))
+        if 1983 <= year <= 2099 and 1 <= month <= 12 and 1 <= day <= 31:
+            return f"{year:04d}-{month:02d}-{day:02d}"
+
+    return None
 
 
 def parse_tc_acordao(raw_body: bytes, url: str) -> Optional[dict]:
