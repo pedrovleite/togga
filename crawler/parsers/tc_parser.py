@@ -41,16 +41,27 @@ _MESES = {
     "outubro": 10, "novembro": 11, "dezembro": 12,
 }
 
-# "Lisboa, 8 de maio de 2026" (modern) ou "Lisboa 7 de Fevereiro de 1996"
-# (pre-1996 muitas vezes sem vírgula entre Lisboa e o dia).
+# Variantes da assinatura "Lisboa, ..." encontradas em probes:
+#   - "Lisboa, 8 de Maio de 2026" (modern, padrão)
+#   - "Lisboa 7 de Fevereiro de 1996" (sem vírgula, pre-1996)
+#   - "Lisboa,16 Março de 1993" (sem espaço pós-vírgula, sem "de" entre dia e mês)
+#   - "Lisboa, 23.09.2008" (numérico DD.MM.YYYY)
+#   - "Lisboa, 1992.10.12" (numérico YYYY.MM.DD ISO-like, anos antigos)
+#
+# Todos os patterns aceitam: vírgula opcional + whitespace opcional após.
+_LISBOA_PREFIX = r"Lisboa[,]?\s*"
+
 _RE_LISBOA_DATE = re.compile(
-    r"Lisboa,?\s+(\d{1,2})\s+de\s+([A-Za-zçÇãáéíóúâêôÁÉÍÓÚÂÊÔÃ]+)\s+de\s+(\d{4})",
+    _LISBOA_PREFIX
+    + r"(\d{1,2})\s+(?:de\s+)?([A-Za-zçÇãáéíóúâêôÁÉÍÓÚÂÊÔÃ]+)\s+(?:de\s+)?(\d{4})",
     re.IGNORECASE,
 )
-# "Lisboa, 23.09.2008" — formato numérico DD.MM.YYYY ou DD/MM/YYYY ou
-# DD-MM-YYYY usado em alguns anos (~2007-2009 + alguns esparsos).
 _RE_LISBOA_DATE_NUMERIC = re.compile(
-    r"Lisboa,?\s+(\d{1,2})[./\-](\d{1,2})[./\-](\d{4})",
+    _LISBOA_PREFIX + r"(\d{1,2})[./\-](\d{1,2})[./\-](\d{4})",
+    re.IGNORECASE,
+)
+_RE_LISBOA_DATE_ISO = re.compile(
+    _LISBOA_PREFIX + r"(\d{4})[./\-](\d{1,2})[./\-](\d{1,2})",
     re.IGNORECASE,
 )
 
@@ -162,12 +173,21 @@ def _parse_lisboa_date(text: str) -> Optional[str]:
             if 1983 <= year <= 2099 and 1 <= day <= 31:
                 return f"{year:04d}-{month:02d}-{day:02d}"
 
-    # Fallback ao formato numérico (~640 acordaos pre-fix usavam isto).
+    # Fallback ao formato numérico DD.MM.YYYY (~2007-2009).
     m_num = _RE_LISBOA_DATE_NUMERIC.search(text)
     if m_num:
         day = int(m_num.group(1))
         month = int(m_num.group(2))
         year = int(m_num.group(3))
+        if 1983 <= year <= 2099 and 1 <= month <= 12 and 1 <= day <= 31:
+            return f"{year:04d}-{month:02d}-{day:02d}"
+
+    # Fallback ao formato ISO YYYY.MM.DD (anos antigos, raro).
+    m_iso = _RE_LISBOA_DATE_ISO.search(text)
+    if m_iso:
+        year = int(m_iso.group(1))
+        month = int(m_iso.group(2))
+        day = int(m_iso.group(3))
         if 1983 <= year <= 2099 and 1 <= month <= 12 and 1 <= day <= 31:
             return f"{year:04d}-{month:02d}-{day:02d}"
 
