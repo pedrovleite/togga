@@ -2,6 +2,7 @@
 
 import { useCallback } from "react";
 import type { AcordaoDetail } from "../lib/api";
+import { formatDataSessaoLong } from "../lib/format-date";
 import { Overlay, OverlayClose, OverlayContent, OverlayTrigger } from "./overlay";
 
 type Format = "pdf" | "pdf-justify" | "docx";
@@ -153,8 +154,13 @@ async function generatePdf(acordao: AcordaoDetail, justify: boolean) {
   // Metadados
   const meta: [string, string][] = [];
   if (acordao.relator) meta.push(["Relator", acordao.relator]);
-  if (acordao.data_sessao)
-    meta.push(["Data da Sessão", new Date(acordao.data_sessao).toLocaleDateString("pt-PT", { year: "numeric", month: "long", day: "numeric" })]);
+  if (acordao.data_sessao) {
+    const dateLabel = formatDataSessaoLong(acordao.data_sessao, acordao.data_sessao_precisao);
+    if (dateLabel) {
+      const label = acordao.data_sessao_precisao === "year_only" ? "Ano" : "Data da Sessão";
+      meta.push([label, dateLabel]);
+    }
+  }
   if (acordao.votacao) meta.push(["Votação", acordao.votacao]);
   if (acordao.meio_processual) meta.push(["Meio Processual", acordao.meio_processual]);
   if (acordao.decisao_resumo) meta.push(["Decisão", acordao.decisao_resumo]);
@@ -240,9 +246,8 @@ async function generateDocx(acordao: AcordaoDetail) {
   const { Document, Paragraph, TextRun, HeadingLevel, AlignmentType, Packer } = await import("docx");
   const { saveAs } = await import("file-saver");
 
-  const date = acordao.data_sessao
-    ? new Date(acordao.data_sessao).toLocaleDateString("pt-PT", { year: "numeric", month: "long", day: "numeric" })
-    : "";
+  const date = formatDataSessaoLong(acordao.data_sessao, acordao.data_sessao_precisao) ?? "";
+  const dateLabel = acordao.data_sessao_precisao === "year_only" ? "Ano" : "Data da Sessão";
 
   const children: InstanceType<typeof Paragraph>[] = [];
 
@@ -252,7 +257,7 @@ async function generateDocx(acordao: AcordaoDetail) {
 
   const meta: [string, string][] = [];
   if (acordao.relator) meta.push(["Relator", acordao.relator]);
-  if (date) meta.push(["Data da Sessão", date]);
+  if (date) meta.push([dateLabel, date]);
   if (acordao.votacao) meta.push(["Votação", acordao.votacao]);
   if (acordao.meio_processual) meta.push(["Meio Processual", acordao.meio_processual]);
   if (acordao.decisao_resumo) meta.push(["Decisão", acordao.decisao_resumo]);

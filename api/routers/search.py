@@ -108,7 +108,8 @@ async def _search_by_processo(
 
     rows = await db.fetch(
         """
-        SELECT id, processo, tribunal, data_sessao, sumario, relator,
+        SELECT id, processo, tribunal, data_sessao, data_sessao_precisao,
+               sumario, relator,
                area_tematica, decisao_resumo, url_original
         FROM acordaos
         WHERE processo ILIKE $1
@@ -127,6 +128,7 @@ async def _search_by_processo(
             processo=row["processo"],
             tribunal=row["tribunal"],
             data_sessao=row["data_sessao"],
+            data_sessao_precisao=row["data_sessao_precisao"] or "exact",
             sumario=row["sumario"] or "",
             relator=row["relator"] or "",
             area_tematica=row["area_tematica"],

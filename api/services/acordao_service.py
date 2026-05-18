@@ -13,7 +13,8 @@ async def get_acordao(db: asyncpg.Pool, acordao_id: int) -> AcordaoDetail | None
     async with db.acquire() as conn:
         row = await conn.fetchrow(
             """
-            SELECT id, processo, tribunal, data_sessao, sumario, texto_integral,
+            SELECT id, processo, tribunal, data_sessao, data_sessao_precisao,
+                   sumario, texto_integral,
                    relator, area_tematica, seccao, votacao, meio_processual,
                    decisao_resumo, url_original, legislacao_nacional,
                    jurisprudencia_nacional, texto_integral_unavailable
@@ -46,6 +47,7 @@ async def get_acordao(db: asyncpg.Pool, acordao_id: int) -> AcordaoDetail | None
         tribunal=tribunal_code,
         tribunal_nome=TRIBUNAL_NOMES.get(tribunal_code, tribunal_code),
         data_sessao=row["data_sessao"],
+        data_sessao_precisao=row["data_sessao_precisao"] or "exact",
         sumario=row["sumario"],
         texto_integral=row["texto_integral"],
         tem_texto_integral=bool(row["texto_integral"]),
@@ -72,7 +74,8 @@ async def get_acordaos_recentes(
     if tribunal:
         rows = await db.fetch(
             """
-            SELECT id, processo, tribunal, data_sessao, sumario, relator,
+            SELECT id, processo, tribunal, data_sessao, data_sessao_precisao,
+                   sumario, relator,
                    area_tematica, decisao_resumo, url_original
             FROM acordaos
             WHERE tribunal = $1 AND removed_at IS NULL
@@ -85,7 +88,8 @@ async def get_acordaos_recentes(
     else:
         rows = await db.fetch(
             """
-            SELECT id, processo, tribunal, data_sessao, sumario, relator,
+            SELECT id, processo, tribunal, data_sessao, data_sessao_precisao,
+                   sumario, relator,
                    area_tematica, decisao_resumo, url_original
             FROM acordaos
             WHERE removed_at IS NULL
@@ -101,6 +105,7 @@ async def get_acordaos_recentes(
             processo=row["processo"],
             tribunal=row["tribunal"],
             data_sessao=row["data_sessao"],
+            data_sessao_precisao=row["data_sessao_precisao"] or "exact",
             sumario=row["sumario"] or "",
             relator=row["relator"] or "",
             area_tematica=row["area_tematica"],
@@ -138,7 +143,7 @@ async def get_citacoes_cruzadas(
     # Find matching acordaos in the DB
     rows = await db.fetch(
         """
-        SELECT id, processo, tribunal, data_sessao, relator
+        SELECT id, processo, tribunal, data_sessao, data_sessao_precisao, relator
         FROM acordaos
         WHERE processo = ANY($1::text[]) AND removed_at IS NULL
         ORDER BY data_sessao DESC NULLS LAST
@@ -153,6 +158,7 @@ async def get_citacoes_cruzadas(
             "processo": r["processo"],
             "tribunal": r["tribunal"],
             "data_sessao": str(r["data_sessao"]) if r["data_sessao"] else None,
+            "data_sessao_precisao": r["data_sessao_precisao"] or "exact",
             "relator": r["relator"],
         }
         for r in rows

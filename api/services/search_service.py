@@ -87,6 +87,7 @@ async def search_acordaos(
         "facets": ["tribunal", "area_tematica"],
         "attributesToRetrieve": [
             "id", "processo", "tribunal", "data_sessao", "data_sessao_str",
+            "data_sessao_precisao",
             "sumario", "relator", "area_tematica", "decisao_resumo",
             "descritores", "meio_processual", "url_original",
         ],
@@ -121,6 +122,7 @@ async def search_acordaos(
                 processo=hit.get("processo", ""),
                 tribunal=hit.get("tribunal", ""),
                 data_sessao=hit.get("data_sessao_str") or hit.get("data_sessao"),
+                data_sessao_precisao=hit.get("data_sessao_precisao") or "exact",
                 sumario=hit.get("sumario", ""),
                 relator=hit.get("relator", ""),
                 area_tematica=hit.get("area_tematica"),

@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 import type { AcordaoDetail } from "../lib/api";
+import { formatDataSessaoLong } from "../lib/format-date";
 import { Overlay, OverlayClose, OverlayContent, OverlayTrigger } from "./overlay";
 
 const TRIBUNAL_NOMES: Record<string, string> = {
@@ -18,17 +19,11 @@ const TRIBUNAL_NOMES: Record<string, string> = {
   TCAN: "Tribunal Central Administrativo Norte",
 };
 
-function formatDateLong(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString("pt-PT", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
-}
-
 function generateNP405(a: AcordaoDetail): string {
   const tribunal = TRIBUNAL_NOMES[a.tribunal] || a.tribunal_nome;
-  const date = a.data_sessao ? formatDateLong(a.data_sessao) : "s.d.";
+  // Citation legal-style: "X de mês de Y" se exact, só ano se year_only,
+  // "s.d." se sem data.
+  const date = formatDataSessaoLong(a.data_sessao, a.data_sessao_precisao) ?? "s.d.";
   let cite = `PORTUGAL. ${tribunal} — Acórdão de ${date}, Processo n.º ${a.processo}.`;
   if (a.relator) cite += ` Relator: ${a.relator}.`;
   if (a.url_original) cite += ` Disponível em <${a.url_original}>.`;
@@ -37,7 +32,7 @@ function generateNP405(a: AcordaoDetail): string {
 
 function generateAPA(a: AcordaoDetail): string {
   const tribunal = TRIBUNAL_NOMES[a.tribunal] || a.tribunal_nome;
-  const date = a.data_sessao ? formatDateLong(a.data_sessao) : "s.d.";
+  const date = formatDataSessaoLong(a.data_sessao, a.data_sessao_precisao) ?? "s.d.";
   let cite = `Acórdão do ${tribunal}, Proc. ${a.processo} (${date}).`;
   if (a.relator) cite += ` Relator: ${a.relator}.`;
   if (a.url_original) cite += ` ${a.url_original}`;

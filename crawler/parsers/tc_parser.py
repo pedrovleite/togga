@@ -220,6 +220,7 @@ def parse_tc_acordao(raw_body: bytes, url: str) -> Optional[dict]:
         "tribunal": "TC",
         "processo": None,
         "data_sessao": None,
+        "data_sessao_precisao": "exact",
         "relator": None,
         "votacao": None,
         "meio_processual": None,
@@ -274,8 +275,20 @@ def parse_tc_acordao(raw_body: bytes, url: str) -> Optional[dict]:
         relator_raw = re.split(r"\s*(?:Acordam|[\n\r])", relator_raw)[0]
         data["relator"] = normalize_relator(relator_raw)
 
-    # Data — assinatura "Lisboa, X de Y de Z" no fim.
-    data["data_sessao"] = _parse_lisboa_date(block_text)
+    # Data — assinatura "Lisboa, X de Y de Z" no fim. Vários formatos.
+    parsed_date = _parse_lisboa_date(block_text)
+    if parsed_date:
+        data["data_sessao"] = parsed_date
+        data["data_sessao_precisao"] = "exact"
+    else:
+        # Fallback: pre-2005 alguns acordaos não têm signature de data no
+        # site. Inferir ano do URL (`/tc/acordaos/YYYYNNNN.html`) e usar
+        # YYYY-01-01 com precisão "year_only" — UI mostra "2003" não
+        # "01/01/2003" para evitar misrepresentação.
+        url_year = _year_from_url(url)
+        if url_year:
+            data["data_sessao"] = f"{url_year:04d}-01-01"
+            data["data_sessao_precisao"] = "year_only"
 
     data["hash_conteudo"] = _compute_hash(data)
 
@@ -297,3 +310,17 @@ def _doc_id_from_url(url: str) -> Optional[str]:
         return None
     m = re.search(r"/(\d{6,8})\.html", url)
     return m.group(1) if m else None
+
+
+def _year_from_url(url: str) -> Optional[int]:
+    """Extrai YYYY do URL `/tc/acordaos/YYYYNNNN.html`. Fallback para
+    acordaos pre-2005 sem data específica no texto."""
+    if not url:
+        return None
+    m = re.search(r"/(\d{4})\d{3,4}\.html", url)
+    if not m:
+        return None
+    year = int(m.group(1))
+    if 1983 <= year <= 2099:
+        return year
+    return None
