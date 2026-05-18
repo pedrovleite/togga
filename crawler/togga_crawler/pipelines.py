@@ -135,6 +135,28 @@ class PostgresPipeline:
                 self._counters["updates_noop"],
                 self._counters["skipped_url_collision"],
             )
+
+            # Refresh MVs de stats no fim de cada run (event-driven).
+            # Migration 022. REFRESH CONCURRENTLY não bloqueia leituras;
+            # se outro spider já está a fazer refresh em paralelo, o PG
+            # serializa automaticamente. Cada MV em try separado — uma
+            # falha não bloqueia as outras nem o close_spider.
+            for mv in (
+                "mv_stats_totals",
+                "mv_stats_por_tribunal",
+                "mv_stats_por_ano",
+            ):
+                try:
+                    self.cursor.execute(
+                        f"REFRESH MATERIALIZED VIEW CONCURRENTLY {mv}"
+                    )
+                    self.conn.commit()
+                except Exception:
+                    logger.warning("Failed to refresh %s", mv, exc_info=True)
+                    try:
+                        self.conn.rollback()
+                    except Exception:
+                        pass
         except Exception:
             logger.exception("Failed to persist crawl_run_stats.")
             try:

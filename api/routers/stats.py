@@ -8,57 +8,55 @@ router = APIRouter()
 
 @router.get("")
 async def get_stats(db: asyncpg.Pool = Depends(get_db)) -> dict:
-    """Return platform-wide statistics."""
+    """Return platform-wide statistics.
+
+    Lê das materialized views `mv_stats_*` (migration 022) — refresh
+    automático em `close_spider` de cada crawler run. Substitui 5 full
+    table scans em `acordaos` (~326k rows, ~2.4s) por 3 SELECTs em MVs
+    com unique index (~5ms).
+    """
     async with db.acquire() as conn:
-        # Soft-deleted (`removed_at IS NOT NULL`) é exclusão lógica feita
-        # quando o spider apanha 404/401 na fonte; não deve aparecer em
-        # nenhum count user-facing. Admin/crawler já filtra; sem este
-        # filtro a homepage divergia ~11 do admin (incidente 2026-05-16).
-        total_acordaos = await conn.fetchval(
-            "SELECT COUNT(*) FROM acordaos WHERE removed_at IS NULL"
+        totals = await conn.fetchrow(
+            """
+            SELECT total_acordaos, total_tribunais, total_relatores,
+                   ultimo_acordao
+            FROM mv_stats_totals
+            WHERE id = 1
+            """
         )
 
-        total_tribunais = await conn.fetchval(
-            "SELECT COUNT(DISTINCT tribunal) FROM acordaos WHERE removed_at IS NULL"
-        )
-
-        total_descritores = await conn.fetchval("SELECT COUNT(*) FROM descritores")
-
-        total_relatores = await conn.fetchval(
-            "SELECT COUNT(DISTINCT relator) FROM acordaos "
-            "WHERE relator IS NOT NULL AND relator != '' AND removed_at IS NULL"
-        )
-
-        ultimo_acordao = await conn.fetchval(
-            "SELECT MAX(data_sessao) FROM acordaos WHERE removed_at IS NULL"
+        # `descritores` é tabela própria, count é O(rows) mas ~10k rows
+        # — barato; manter direto evita 4ª MV.
+        total_descritores = await conn.fetchval(
+            "SELECT COUNT(*) FROM descritores"
         )
 
         acordaos_por_ano = await conn.fetch(
             """
-            SELECT EXTRACT(YEAR FROM data_sessao)::int AS ano, COUNT(*) AS total
-            FROM acordaos
-            WHERE data_sessao IS NOT NULL AND removed_at IS NULL
-            GROUP BY ano
+            SELECT ano, total
+            FROM mv_stats_por_ano
             ORDER BY ano DESC
             """
         )
 
         por_tribunal = await conn.fetch(
             """
-            SELECT tribunal, COUNT(*) AS total
-            FROM acordaos
-            WHERE removed_at IS NULL
-            GROUP BY tribunal
+            SELECT tribunal, total
+            FROM mv_stats_por_tribunal
             ORDER BY total DESC
             """
         )
 
     return {
-        "total_acordaos": total_acordaos or 0,
-        "total_tribunais": total_tribunais or 0,
+        "total_acordaos": (totals["total_acordaos"] if totals else 0) or 0,
+        "total_tribunais": (totals["total_tribunais"] if totals else 0) or 0,
         "total_descritores": total_descritores or 0,
-        "total_relatores": total_relatores or 0,
-        "ultimo_acordao": ultimo_acordao.isoformat() if ultimo_acordao else None,
+        "total_relatores": (totals["total_relatores"] if totals else 0) or 0,
+        "ultimo_acordao": (
+            totals["ultimo_acordao"].isoformat()
+            if totals and totals["ultimo_acordao"]
+            else None
+        ),
         "acordaos_por_ano": [
             {"ano": row["ano"], "total": row["total"]}
             for row in acordaos_por_ano
