@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { formatDataSessaoShort } from "../lib/format-date";
 
 const API_URL = "/api";
 
@@ -10,6 +11,7 @@ interface Citacao {
   processo: string;
   tribunal: string;
   data_sessao: string | null;
+  data_sessao_precisao?: "exact" | "year_only";
   relator: string | null;
 }
 
@@ -54,7 +56,7 @@ export function CitacoesCruzadas({ acordaoId }: { acordaoId: string }) {
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-neutral-500 dark:text-neutral-300">
               {c.relator && <span className="truncate">{c.relator}</span>}
               {c.data_sessao && (
-                <span className="shrink-0">{new Date(c.data_sessao).toLocaleDateString("pt-PT")}</span>
+                <span className="shrink-0">{formatDataSessaoShort(c.data_sessao, c.data_sessao_precisao)}</span>
               )}
             </div>
           </div>

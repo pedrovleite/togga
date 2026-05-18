@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { Suspense } from "react";
 import { apiWithCookies, RateLimitError, type SearchResponse } from "../lib/api";
+import { formatDataSessaoShort } from "../lib/format-date";
 import { SearchBar } from "../components/search-bar";
 import { DescritorBadge } from "../components/descritor-badge";
 import { Pagination } from "../components/pagination";
@@ -177,7 +178,7 @@ export default async function SearchPage({
                       </Link>
                       {r.data_sessao && (
                         <span className="ml-auto shrink-0 text-xs text-neutral-400">
-                          {new Date(r.data_sessao).toLocaleDateString("pt-PT")}
+                          {formatDataSessaoShort(r.data_sessao, r.data_sessao_precisao)}
                         </span>
                       )}
                     </div>

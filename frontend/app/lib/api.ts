@@ -60,6 +60,7 @@ export interface AcordaoSummary {
   processo: string;
   tribunal: string;
   data_sessao: string | null;
+  data_sessao_precisao?: "exact" | "year_only";
   sumario: string | null;
   relator: string | null;
   area_tematica: string | null;
@@ -85,6 +86,7 @@ export interface AcordaoDetail {
   tribunal: string;
   tribunal_nome: string;
   data_sessao: string | null;
+  data_sessao_precisao?: "exact" | "year_only";
   relator: string | null;
   votacao: string | null;
   meio_processual: string | null;

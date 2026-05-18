@@ -271,6 +271,10 @@ class PostgresPipeline:
         # de declarar source; novos spiders (ex.: tc_official) passam
         # explicitamente via item ou via SOURCE_OVERRIDE no spider.
         params.setdefault("source", "dgsi")
+        # Default 'exact' para items que não declaram precisão (todos os
+        # DGSI parsers e a maioria do tc_official). `year_only` é só
+        # usado quando o parser não encontra date signature no texto.
+        params.setdefault("data_sessao_precisao", "exact")
         # Story 3.4: ingestion_lag só em delta mode (backfill apanha
         # acórdãos antigos, lag artificial contamina p95). Calculado em
         # Python para evitar branch SQL.
@@ -295,7 +299,8 @@ class PostgresPipeline:
         self.cursor.execute(
             """
             INSERT INTO acordaos (
-                tribunal, processo, data_sessao, relator, votacao,
+                tribunal, processo, data_sessao, data_sessao_precisao,
+                relator, votacao,
                 meio_processual, decisao_resumo, area_tematica, seccao,
                 n_convencional, n_documento, privacidade, sumario,
                 texto_integral, url_original, doc_id, hash_conteudo,
@@ -303,7 +308,8 @@ class PostgresPipeline:
                 legislacao_comunitaria, texto_integral_unavailable,
                 source, ingestion_lag_seconds
             ) VALUES (
-                %(tribunal)s, %(processo)s, %(data_sessao)s, %(relator)s,
+                %(tribunal)s, %(processo)s, %(data_sessao)s,
+                COALESCE(%(data_sessao_precisao)s, 'exact'), %(relator)s,
                 %(votacao)s, %(meio_processual)s, %(decisao_resumo)s,
                 %(area_tematica)s, %(seccao)s, %(n_convencional)s,
                 %(n_documento)s, %(privacidade)s, %(sumario)s,
@@ -316,6 +322,7 @@ class PostgresPipeline:
             ON CONFLICT (tribunal, processo)
             DO UPDATE SET
                 data_sessao = EXCLUDED.data_sessao,
+                data_sessao_precisao = EXCLUDED.data_sessao_precisao,
                 relator = EXCLUDED.relator,
                 votacao = EXCLUDED.votacao,
                 meio_processual = EXCLUDED.meio_processual,

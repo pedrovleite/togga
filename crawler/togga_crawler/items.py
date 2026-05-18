@@ -7,6 +7,7 @@ class AcordaoItem(scrapy.Item):
     tribunal = scrapy.Field()
     processo = scrapy.Field()
     data_sessao = scrapy.Field()
+    data_sessao_precisao = scrapy.Field()
     relator = scrapy.Field()
     votacao = scrapy.Field()
     meio_processual = scrapy.Field()

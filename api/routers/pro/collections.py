@@ -87,7 +87,8 @@ async def get_collection(
 
     acordaos = await db.fetch(
         """
-        SELECT a.id, a.processo, a.tribunal, a.data_sessao, a.relator,
+        SELECT a.id, a.processo, a.tribunal, a.data_sessao,
+               a.data_sessao_precisao, a.relator,
                a.sumario, ca.adicionado_em
         FROM app.colecao_acordaos ca
         JOIN acordaos a ON a.id = ca.acordao_id
@@ -108,6 +109,7 @@ async def get_collection(
                 "processo": row["processo"],
                 "tribunal": row["tribunal"],
                 "data_sessao": str(row["data_sessao"]) if row["data_sessao"] else None,
+                "data_sessao_precisao": row["data_sessao_precisao"] or "exact",
                 "relator": row["relator"],
                 "sumario": (row["sumario"] or "")[:200],
                 "adicionado_em": row["adicionado_em"].isoformat() if row["adicionado_em"] else None,

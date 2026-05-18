@@ -1,6 +1,9 @@
 from datetime import date as date_type
+from typing import Literal
 
 from pydantic import BaseModel
+
+DataSessaoPrecisao = Literal["exact", "year_only"]
 
 
 class AcordaoSummary(BaseModel):
@@ -10,6 +13,7 @@ class AcordaoSummary(BaseModel):
     processo: str
     tribunal: str
     data_sessao: date_type | None = None
+    data_sessao_precisao: DataSessaoPrecisao = "exact"
     sumario: str | None = None
     relator: str | None = None
     area_tematica: str | None = None
@@ -28,6 +32,7 @@ class AcordaoDetail(BaseModel):
     tribunal: str
     tribunal_nome: str
     data_sessao: date_type | None = None
+    data_sessao_precisao: DataSessaoPrecisao = "exact"
     relator: str | None = None
     votacao: str | None = None
     meio_processual: str | None = None
