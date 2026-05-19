@@ -75,14 +75,27 @@ def crawl_grid_ids(
     view_id: str,
     delay: float = 1.5,
     max_start: Optional[int] = None,
+    min_start_floor: Optional[int] = None,
+    max_http_fails: int = 5,
 ) -> set[str]:
     """Varrer grid sequencialmente até obter 2 páginas vazias consecutivas.
+
+    Separa "página real vazia" (HTTP 200 + 0 novos IDs) de "fetch
+    falhado" (timeout / 5xx / connection reset). Só `consecutive_real_empty
+    >= 2` aborta o probe — HTTP fails só logam e contam num counter
+    separado. Aborta hard se `consecutive_http_fail >= max_http_fails`
+    (problema de conectividade, não fim do grid).
+
+    `min_start_floor`: blinda contra abort prematuro quando o universe
+    declarado em `tribunal_source_universe` é maior do que o `Start`
+    actual. Útil para tribunais com gaps internos no grid Lotus Notes.
 
     Retorna set de hex IDs únicos encontrados.
     """
     ids: set[str] = set()
     start = 1
-    consecutive_empty = 0
+    consecutive_real_empty = 0
+    consecutive_http_fail = 0
     pages = 0
 
     while True:
@@ -91,6 +104,7 @@ def crawl_grid_ids(
             break
 
         url = f"{base_url}/{view_id}?OpenView&Start={start}&Count={PAGE_SIZE}"
+        fetch_ok = True
         try:
             r = requests.get(
                 url,
@@ -105,21 +119,41 @@ def crawl_grid_ids(
             # Filtrar o próprio view_id que aparece sempre como hex de 32.
             page_ids.discard(view_id.lower())
         except Exception as e:
-            logger.warning("Start=%d falhou: %s — saltando", start, e)
+            fetch_ok = False
             page_ids = set()
+            consecutive_http_fail += 1
+            logger.warning(
+                "Start=%d HTTP fail (%d/%d): %s",
+                start, consecutive_http_fail, max_http_fails, e,
+            )
+            if consecutive_http_fail >= max_http_fails:
+                logger.error(
+                    "%d HTTP fails seguidos — abort (não chegou ao fim do grid).",
+                    consecutive_http_fail,
+                )
+                break
+        if fetch_ok:
+            consecutive_http_fail = 0
 
         new_ids = page_ids - ids
-        if not new_ids:
-            consecutive_empty += 1
+        if fetch_ok and not new_ids:
+            consecutive_real_empty += 1
             logger.info(
-                "  Start=%d: 0 new (cumulative %d, empty=%d)",
-                start, len(ids), consecutive_empty,
+                "  Start=%d: 0 new (cumulative %d, real_empty=%d)",
+                start, len(ids), consecutive_real_empty,
             )
-            if consecutive_empty >= 2:
-                logger.info("2 páginas consecutivas sem IDs novos — fim do grid")
+            # Floor garante que não abortamos antes do universe declarado.
+            past_floor = (
+                min_start_floor is None or start >= min_start_floor
+            )
+            if consecutive_real_empty >= 2 and past_floor:
+                logger.info(
+                    "2 páginas consecutivas sem IDs novos (>= floor %s) — fim do grid",
+                    min_start_floor,
+                )
                 break
-        else:
-            consecutive_empty = 0
+        elif fetch_ok:
+            consecutive_real_empty = 0
             ids.update(new_ids)
             logger.info(
                 "  Start=%d: +%d (cumulative %d)", start, len(new_ids), len(ids),
@@ -182,12 +216,31 @@ def main() -> int:
         "Audit %s: base_url=%s view_id=%s", tribunal, base_url, view_id,
     )
 
-    grid_ids = crawl_grid_ids(
-        base_url, view_id, delay=args.delay, max_start=args.max_start,
-    )
-
+    # Universe declarado em DB (quando existe) → blinda probe contra
+    # abort prematuro por 2 transientes HTTP nas primeiras pages.
     conn = psycopg2.connect(db_url)
     try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT COALESCE(SUM(universe_size), 0)
+                FROM tribunal_source_universe
+                WHERE tribunal = %s
+                """,
+                (tribunal,),
+            )
+            universe_floor = cur.fetchone()[0] or None
+        if universe_floor:
+            logger.info(
+                "universe floor (de tribunal_source_universe): %d",
+                universe_floor,
+            )
+        grid_ids = crawl_grid_ids(
+            base_url, view_id,
+            delay=args.delay,
+            max_start=args.max_start,
+            min_start_floor=universe_floor,
+        )
         db_ids = get_db_ids(conn, tribunal)
     finally:
         conn.close()

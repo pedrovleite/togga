@@ -301,25 +301,6 @@ class LogResponse(BaseModel):
     content: str
 
 
-# Estimativas do tamanho do índice DGSI por tribunal. Baseado em
-# observações dos cursors (last_start no fim do índice quando full_pass).
-# Para tribunais ainda em backfill, são limites inferiores (universo
-# real pode ser maior).
-TRIBUNAL_INDEX_SIZE = {
-    "STJ": 73000,
-    "STA": 89700,
-    "TC": 6107,
-    "TCON": 1235,
-    "TRL": 60263,
-    "TRP": 63500,
-    "TRC": 16446,
-    "TRG": 15439,
-    "TRE": 17885,
-    "TCAS": 30281,
-    "TCAN": 20412,
-}
-
-
 class TribunalStatus(BaseModel):
     tribunal: str
     db_count: int
@@ -551,13 +532,9 @@ async def crawler_status(
     total_db = 0
     total_index = 0
     for r in rows:
-        # Preferir o universo estimado da DB (Story 1.0); fallback ao hardcoded.
-        # `is not None` evita bug de `or` cair no fallback se valor for 0.
-        idx_est = (
-            r["estimated_universe_size"]
-            if r["estimated_universe_size"] is not None
-            else TRIBUNAL_INDEX_SIZE.get(r["tribunal"], 0)
-        )
+        # `tribunal_source_universe` é authoritative; se row não existe
+        # mostramos 0% em vez de pseudo-coverage baseada em estimate stale.
+        idx_est = r["estimated_universe_size"] or 0
         db_count = r["db_count"] or 0
         cov = (db_count / idx_est * 100) if idx_est else 0.0
         age = r["cursor_age_min"]
