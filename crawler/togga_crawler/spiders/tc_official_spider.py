@@ -49,6 +49,7 @@ class TCOfficialSpider(scrapy.Spider):
         year_min: str | None = None,
         year_max: str | None = None,
         limit: str | None = None,
+        audit_urls_file: str | None = None,
         *args,
         **kwargs,
     ):
@@ -66,8 +67,26 @@ class TCOfficialSpider(scrapy.Spider):
         # _maybe_next_page para não confiar no count de `.pager a`
         # (pager UI mostra só ~7 links com elipsis "1 2 3 ... N").
         self._expected_pages_per_year: dict[int, int] = {}
+        # Audit mode: análogo ao base_spider.audit_urls_file. Lê URLs
+        # canónicos do ficheiro e salta o grid v22 (que tem rate-limit
+        # mais agressivo). Usado por `scripts.audit_coverage_tc`.
+        self.audit_urls_file = audit_urls_file
 
     def start_requests(self):
+        if self.audit_urls_file:
+            try:
+                with open(self.audit_urls_file) as f:
+                    urls = [u.strip() for u in f if u.strip()]
+            except OSError as e:
+                logger.error("audit_urls_file %s: %s", self.audit_urls_file, e)
+                return
+            logger.info(
+                "tc_official: audit mode — %d URLs queued from %s",
+                len(urls), self.audit_urls_file,
+            )
+            for url in urls:
+                yield scrapy.Request(url=url, callback=self.parse_acordao)
+            return
         for year in range(self.year_max, self.year_min - 1, -1):
             yield self._grid_request(year=year, page=1)
 
