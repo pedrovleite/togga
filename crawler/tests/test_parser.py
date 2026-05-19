@@ -336,3 +336,40 @@ class TestTCOfficialParser:
             f"{len(isolated)} `\\n` isolados ainda presentes — soft-wrap"
             " não foi totalmente tratado"
         )
+
+    def test_processo_regex_accepts_pre_2010_colon_format(self):
+        """Regression: páginas TC ~1989-2000s formatam "Processo: n.º 189/89"
+        com dois-pontos depois de "Processo". O regex antigo
+        `Processo\\s+n\\.` exigia whitespace puro e falhava.
+
+        Confirmado empiricamente em 2026-05-19 via audit_coverage_tc
+        sample: 6/9 parse fails eram deste formato. O regex captura
+        "189/89" em group(1) por causa do `(\\d+(?:[\\-/]\\d+)*)` greedy
+        — comportamento existente, OK porque o parser usa group(1)
+        directamente quando group(2) é None.
+        """
+        from parsers.tc_parser import _RE_PROCESSO
+        m = _RE_PROCESSO.search("Processo: n.º 189/89.")
+        assert m is not None
+        assert m.group(1) == "189/89"
+
+    def test_acordao_num_regex_accepts_no_n_prefix(self):
+        """Regression: páginas TC anos 80 só têm "Acórdão 170/1986" no
+        title (sem o "Nº" prefix). O regex antigo exigia
+        `AC[ÓO]RD[ÃA]O\\s+N` e falhava. Tornámos o "N" opcional para
+        cobrir este formato — 3/9 parse fails do sample 2026-05-19.
+        """
+        from parsers.tc_parser import _RE_ACORDAO_NUM
+        m = _RE_ACORDAO_NUM.search("Acórdão 170/1986")
+        assert m is not None
+        assert m.group(1) == "170"
+        assert m.group(2) == "1986"
+
+    def test_acordao_num_regex_still_accepts_n_prefix(self):
+        """Confirma que o formato moderno "Acórdão Nº 409/2026" continua
+        a funcionar após o "N" se tornar opcional."""
+        from parsers.tc_parser import _RE_ACORDAO_NUM
+        m = _RE_ACORDAO_NUM.search("Acórdão Nº 409/2026")
+        assert m is not None
+        assert m.group(1) == "409"
+        assert m.group(2) == "2026"
