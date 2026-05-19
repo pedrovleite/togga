@@ -346,7 +346,7 @@ class PostgresPipeline:
                 -- TEXT fields: prefer longer (anti-degrade). DGSI republica
                 -- o mesmo processo com vários doc_ids; alguns sao snippets
                 -- ou previews, outros têm texto completo. Sample manual
-                -- (2026-05-19) mostrou ~50% de cases LOSS quando overwrite
+                -- (2026-05-19) mostrou ~50%% de cases LOSS quando overwrite
                 -- cego — i.e. texto de 41k chars substituído por 7k.
                 texto_integral = CASE
                     WHEN COALESCE(LENGTH(EXCLUDED.texto_integral), 0)
