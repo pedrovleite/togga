@@ -343,25 +343,91 @@ class PostgresPipeline:
             )
             ON CONFLICT (tribunal, processo)
             DO UPDATE SET
-                data_sessao = EXCLUDED.data_sessao,
-                data_sessao_precisao = EXCLUDED.data_sessao_precisao,
-                relator = EXCLUDED.relator,
-                votacao = EXCLUDED.votacao,
-                meio_processual = EXCLUDED.meio_processual,
-                decisao_resumo = EXCLUDED.decisao_resumo,
-                area_tematica = EXCLUDED.area_tematica,
-                seccao = EXCLUDED.seccao,
-                n_convencional = EXCLUDED.n_convencional,
-                n_documento = EXCLUDED.n_documento,
-                privacidade = EXCLUDED.privacidade,
-                sumario = EXCLUDED.sumario,
-                texto_integral = EXCLUDED.texto_integral,
+                -- TEXT fields: prefer longer (anti-degrade). DGSI republica
+                -- o mesmo processo com vários doc_ids; alguns sao snippets
+                -- ou previews, outros têm texto completo. Sample manual
+                -- (2026-05-19) mostrou ~50% de cases LOSS quando overwrite
+                -- cego — i.e. texto de 41k chars substituído por 7k.
+                texto_integral = CASE
+                    WHEN COALESCE(LENGTH(EXCLUDED.texto_integral), 0)
+                       >= COALESCE(LENGTH(acordaos.texto_integral), 0)
+                    THEN EXCLUDED.texto_integral
+                    ELSE acordaos.texto_integral
+                END,
+                sumario = CASE
+                    WHEN COALESCE(LENGTH(EXCLUDED.sumario), 0)
+                       >= COALESCE(LENGTH(acordaos.sumario), 0)
+                    THEN EXCLUDED.sumario
+                    ELSE acordaos.sumario
+                END,
+                legislacao_nacional = CASE
+                    WHEN COALESCE(LENGTH(EXCLUDED.legislacao_nacional), 0)
+                       >= COALESCE(LENGTH(acordaos.legislacao_nacional), 0)
+                    THEN EXCLUDED.legislacao_nacional
+                    ELSE acordaos.legislacao_nacional
+                END,
+                jurisprudencia_nacional = CASE
+                    WHEN COALESCE(LENGTH(EXCLUDED.jurisprudencia_nacional), 0)
+                       >= COALESCE(LENGTH(acordaos.jurisprudencia_nacional), 0)
+                    THEN EXCLUDED.jurisprudencia_nacional
+                    ELSE acordaos.jurisprudencia_nacional
+                END,
+                legislacao_comunitaria = CASE
+                    WHEN COALESCE(LENGTH(EXCLUDED.legislacao_comunitaria), 0)
+                       >= COALESCE(LENGTH(acordaos.legislacao_comunitaria), 0)
+                    THEN EXCLUDED.legislacao_comunitaria
+                    ELSE acordaos.legislacao_comunitaria
+                END,
+                decisao_resumo = CASE
+                    WHEN COALESCE(LENGTH(EXCLUDED.decisao_resumo), 0)
+                       >= COALESCE(LENGTH(acordaos.decisao_resumo), 0)
+                    THEN EXCLUDED.decisao_resumo
+                    ELSE acordaos.decisao_resumo
+                END,
+                -- SCALAR metadata: prefer existing non-empty (audit-safe).
+                -- Os primeiros crawls passaram por parsing normal; re-crawls
+                -- vindos do audit podem trazer valores divergentes (vimos
+                -- data_sessao mudar em 12/15 amostras). Conservador: keep old.
+                data_sessao = COALESCE(acordaos.data_sessao, EXCLUDED.data_sessao),
+                relator = COALESCE(
+                    NULLIF(acordaos.relator, ''), EXCLUDED.relator
+                ),
+                votacao = COALESCE(
+                    NULLIF(acordaos.votacao, ''), EXCLUDED.votacao
+                ),
+                meio_processual = COALESCE(
+                    NULLIF(acordaos.meio_processual, ''),
+                    EXCLUDED.meio_processual
+                ),
+                area_tematica = COALESCE(
+                    NULLIF(acordaos.area_tematica, ''), EXCLUDED.area_tematica
+                ),
+                seccao = COALESCE(
+                    NULLIF(acordaos.seccao, ''), EXCLUDED.seccao
+                ),
+                n_convencional = COALESCE(
+                    NULLIF(acordaos.n_convencional, ''),
+                    EXCLUDED.n_convencional
+                ),
+                n_documento = COALESCE(
+                    NULLIF(acordaos.n_documento, ''), EXCLUDED.n_documento
+                ),
+                privacidade = COALESCE(
+                    NULLIF(acordaos.privacidade, ''), EXCLUDED.privacidade
+                ),
+                -- data_sessao_precisao: 'exact' wins sempre.
+                data_sessao_precisao = CASE
+                    WHEN acordaos.data_sessao_precisao = 'exact' THEN 'exact'
+                    WHEN EXCLUDED.data_sessao_precisao = 'exact' THEN 'exact'
+                    ELSE COALESCE(
+                        acordaos.data_sessao_precisao,
+                        EXCLUDED.data_sessao_precisao, 'exact'
+                    )
+                END,
+                -- TRACKING: aponta sempre para o último fetch
                 url_original = EXCLUDED.url_original,
                 doc_id = EXCLUDED.doc_id,
                 hash_conteudo = EXCLUDED.hash_conteudo,
-                legislacao_nacional = EXCLUDED.legislacao_nacional,
-                jurisprudencia_nacional = EXCLUDED.jurisprudencia_nacional,
-                legislacao_comunitaria = EXCLUDED.legislacao_comunitaria,
                 texto_integral_unavailable = EXCLUDED.texto_integral_unavailable,
                 source = EXCLUDED.source,
                 atualizado_em = NOW()
@@ -397,7 +463,16 @@ class PostgresPipeline:
     DESCRITOR_LEN_WARN = 500
 
     def _upsert_descritores(self, item):
-        """Insert descritores and link them to the acordao."""
+        """Insert descritores and link them to the acordao.
+
+        Anti-degrade: só substitui o set existente se o NEW tiver ≥
+        descritores que o OLD. Senão preserva o set actual.
+
+        Razão: DGSI republica acordaos com vários doc_ids, alguns
+        snippets sem descritores completos. Sample manual (2026-05-19)
+        mostrou que ~50% dos re-crawls têm menos descritores que a
+        versão original. Replace cego destrói metadata legítima.
+        """
         descritores = item.get("descritores") or []
         if not descritores:
             return
@@ -419,6 +494,28 @@ class PostgresPipeline:
             )
             return
         acordao_id = row[0]
+
+        # Anti-degrade: skipa replace se NEW < OLD (preserva conteúdo).
+        self.cursor.execute(
+            "SELECT COUNT(*) FROM acordao_descritores WHERE acordao_id = %s",
+            (acordao_id,),
+        )
+        existing_count = self.cursor.fetchone()[0]
+        # Count válidos no NEW (normalized non-empty).
+        new_count = 0
+        for entry in descritores:
+            if isinstance(entry, tuple):
+                _, normalized = entry
+            else:
+                normalized = _normalize_descritor((entry or "").strip())
+            if normalized:
+                new_count += 1
+        if new_count < existing_count and existing_count > 0:
+            logger.debug(
+                "%s/%s descritores: NEW=%d < OLD=%d — preservando set",
+                tribunal, processo, new_count, existing_count,
+            )
+            return
 
         # Remove old links for this acordao
         self.cursor.execute(
