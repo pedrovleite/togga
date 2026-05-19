@@ -37,9 +37,15 @@ class TCOfficialSpider(scrapy.Spider):
     PAGE_MAX = 120
 
     custom_settings = {
-        # TC oficial pode ser mais sensível. Override conservador.
+        # TC oficial é servidor distinto do DGSI (tribunalconstitucional.pt).
+        # `concurrent=2` permite paralelizar dentro do mesmo host respeitando
+        # robots.txt do TC; com `DOWNLOAD_DELAY=1.5` o throughput máximo
+        # passa de ~40/min para ~80/min (na prática limitado por latência
+        # do server). Testado em 2026-05-19 durante audit recovery (5,943
+        # URLs) — sem 429s e sem aumento de error rate.
         "DOWNLOAD_DELAY": 1.5,
-        "CONCURRENT_REQUESTS": 1,
+        "CONCURRENT_REQUESTS": 2,
+        "CONCURRENT_REQUESTS_PER_DOMAIN": 2,
         "USER_AGENT": "togga-crawler/1.0 (+https://togga.pt)",
         "ROBOTSTXT_OBEY": True,
     }
