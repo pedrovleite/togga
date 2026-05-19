@@ -74,6 +74,7 @@ class BaseDGSISpider(scrapy.Spider):
 
     def __init__(self, *args, limit=None, mode=None, start_from=None,
                  delta_pages=None, two_phase="true", force_backfill="false",
+                 audit_urls_file=None,
                  **kwargs):
         super().__init__(*args, **kwargs)
         self.limit = int(limit) if limit else None
@@ -81,6 +82,14 @@ class BaseDGSISpider(scrapy.Spider):
         self._count = 0
 
         self._start_from_override = int(start_from) if start_from else None
+
+        # Audit mode: skip walk do índice por completo, processa só uma
+        # lista pré-construída de URLs detail. Usado pelo
+        # `scripts/audit_coverage.py` para apanhar items que ficaram
+        # missing por causa do bug de paginação instável do DGSI (items
+        # que deslizam entre Start=N windows). O ficheiro tem 1 URL
+        # absoluto por linha. Cursor / full_pass logic não corre.
+        self._audit_urls_file = audit_urls_file
 
         # delta_pages=N força modo "delta-only" (não toca o cursor).
         # Usado pelo daily-update.py e por re-runs manuais focados no topo.
@@ -370,8 +379,9 @@ class BaseDGSISpider(scrapy.Spider):
     def closed(self, reason):
         """Scrapy hook called once the spider is done — final cursor flush.
         Skipped in delta-only override mode (cursor é só para backfill).
+        Audit mode também skipa: não tocou no índice, cursor stays como está.
         """
-        if self._delta_pages_override is None:
+        if self._delta_pages_override is None and not self._audit_urls_file:
             self._persist_cursor(finished=True)
         logger.info(
             "%s spider closed (reason=%s, max_start_seen=%d, "
@@ -388,6 +398,8 @@ class BaseDGSISpider(scrapy.Spider):
         """Begin crawling.
 
         Modos:
+        - `audit_urls_file=PATH` (CLI): processa só URLs do ficheiro,
+          sem walk do índice. Cursor / full_pass intactos.
         - `delta_pages=N` (CLI): só Phase delta de N páginas, sem
           tocar cursor.
         - Two-phase (default): emite Phase delta (Start=1) +
@@ -396,6 +408,28 @@ class BaseDGSISpider(scrapy.Spider):
           force_backfill=true).
         - `two_phase=false`: só Phase continue (debug/manual).
         """
+        # --- Modo audit: bypass walk, processa URLs explícitos ---
+        if self._audit_urls_file:
+            self.crawl_mode = "audit"
+            n = 0
+            with open(self._audit_urls_file) as f:
+                for line in f:
+                    url = line.strip()
+                    if not url or url.startswith("#"):
+                        continue
+                    n += 1
+                    yield scrapy.Request(
+                        url,
+                        callback=self.parse_acordao,
+                        priority=10,
+                        dont_filter=True,
+                    )
+            logger.info(
+                "%s: audit mode — %d URLs queued from %s",
+                self.tribunal, n, self._audit_urls_file,
+            )
+            return
+
         # --- Modo delta-only explícito (compat retro) ---
         if self._delta_pages_override is not None:
             self._initial_start = 1
