@@ -337,6 +337,11 @@ class TribunalStatus(BaseModel):
     rescan_watchdog_flag: bool = False
     rescan_watchdog_since: datetime | None = None
     rescan_watchdog_consecutive: int = 0
+    # PRD multi-acórdão FR-G1: ratio rows/unique_proc. > 1.0 indica
+    # múltiplas rows por processo (esperado após migration 023 +
+    # re-crawl). 1.0 antes da migration (schema colapsava). Lido da
+    # MV `mv_rows_per_unique_proc` (refresh via cron 5min).
+    rows_per_unique_proc: float | None = None
 
 
 class CrawlerStatus(BaseModel):
@@ -461,6 +466,25 @@ async def crawler_status(
     by_tribunal: dict[str, dict[str, int]] = {}
     for sr in source_rows:
         by_tribunal.setdefault(sr["tribunal"], {})[sr["source"]] = sr["cnt"]
+
+    # PRD multi-acórdão FR-G1: ratio rows/unique_proc por (tribunal, source).
+    # Lemos da MV `mv_rows_per_unique_proc` (refresh cron 5min). Agregamos
+    # por tribunal (média dos source ratios pesada por rows). Se a MV
+    # ainda não existe (pré-migration 024), ficamos com None.
+    rows_per_uniq_by_tribunal: dict[str, float] = {}
+    try:
+        ratio_rows = await db.fetch(
+            "SELECT tribunal, SUM(rows) AS total_rows, "
+            "SUM(unique_proc) AS total_unique "
+            "FROM mv_rows_per_unique_proc GROUP BY tribunal"
+        )
+        for rr in ratio_rows:
+            if rr["total_unique"]:
+                rows_per_uniq_by_tribunal[rr["tribunal"]] = round(
+                    rr["total_rows"] / rr["total_unique"], 3
+                )
+    except Exception:
+        pass  # MV ainda não existe — silently skip
 
     # PRD backfill US-5.2: stats da run mais recente por tribunal.
     # Distingue trabalho útil (inserts_new + updates_changed) de
@@ -591,6 +615,7 @@ async def crawler_status(
             rescan_watchdog_flag=bool(r["rescan_watchdog_flag"]),
             rescan_watchdog_since=r["rescan_watchdog_since"],
             rescan_watchdog_consecutive=int(r["rescan_watchdog_consecutive"] or 0),
+            rows_per_unique_proc=rows_per_uniq_by_tribunal.get(r["tribunal"]),
         ))
         total_db += db_count
         total_index += idx_est
