@@ -60,13 +60,28 @@ trap 'rm -f "$TMP_MIG_OUT"' EXIT
 for migration in db/migrations/*.sql; do
     [ -f "$migration" ] || continue
     name=$(basename "$migration")
-    echo "→ $name"
-    if ! { echo "SET lock_timeout = '60s';"; cat "$migration"; } \
-            | $COMPOSE exec -T db psql -U postgres -d togga \
-              -v ON_ERROR_STOP=1 > "$TMP_MIG_OUT" 2>&1; then
-        echo "ERROR: migration $name failed:" >&2
-        cat "$TMP_MIG_OUT" >&2
-        exit 1
+    # Suffix `.notxn.sql` → migrations que não podem correr dentro de
+    # transaction (e.g. CREATE INDEX CONCURRENTLY). Aplicar via
+    # `psql -1=NO` (modo "no auto-commit transaction"), com
+    # `lock_timeout` injectado pelo próprio SQL.
+    if [[ "$name" == *.notxn.sql ]]; then
+        echo "→ $name (no-txn mode)"
+        if ! cat "$migration" \
+                | $COMPOSE exec -T db psql -U postgres -d togga \
+                  -v ON_ERROR_STOP=1 > "$TMP_MIG_OUT" 2>&1; then
+            echo "ERROR: migration $name failed:" >&2
+            cat "$TMP_MIG_OUT" >&2
+            exit 1
+        fi
+    else
+        echo "→ $name"
+        if ! { echo "SET lock_timeout = '60s';"; cat "$migration"; } \
+                | $COMPOSE exec -T db psql -U postgres -d togga \
+                  -v ON_ERROR_STOP=1 > "$TMP_MIG_OUT" 2>&1; then
+            echo "ERROR: migration $name failed:" >&2
+            cat "$TMP_MIG_OUT" >&2
+            exit 1
+        fi
     fi
     # Filtra mensagens verbose de DDL idempotente (CREATE, ALTER, ...).
     # `|| true` aqui é seguro porque o psql já saiu OK.

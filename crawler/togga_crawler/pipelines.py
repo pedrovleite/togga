@@ -60,6 +60,20 @@ class PostgresPipeline:
         # qualquer outcome=updates_changed. Permite auditar edições
         # retroactivas que o delta-only iria ignorar.
         self._monthly_rescan = os.environ.get("MONTHLY_RESCAN", "0") == "1"
+        # PRD multi-acórdão FR-C1: feature flag para escolher chave de
+        # ON CONFLICT. v1 = (tribunal, processo) [legacy, colapsa
+        # multi-acórdão]. v2 = (tribunal, source, url_original) [new,
+        # cada URL = row próprio].
+        self._conflict_key = os.environ.get("PIPELINE_CONFLICT_KEY", "v1")
+        if self._conflict_key not in ("v1", "v2"):
+            logger.warning(
+                "PIPELINE_CONFLICT_KEY=%s não reconhecido — fallback a v1",
+                self._conflict_key,
+            )
+            self._conflict_key = "v1"
+        logger.info(
+            "PostgresPipeline using conflict_key=%s", self._conflict_key,
+        )
 
     def open_spider(self, spider):
         database_url = os.environ.get("DATABASE_URL")
@@ -318,8 +332,13 @@ class PostgresPipeline:
         else:
             params["ingestion_lag_seconds"] = None
 
+        # FR-C1: chave do ON CONFLICT switchável via env var.
+        if self._conflict_key == "v2":
+            on_conflict_cols = "(tribunal, source, url_original)"
+        else:
+            on_conflict_cols = "(tribunal, processo)"
         self.cursor.execute(
-            """
+            f"""
             INSERT INTO acordaos (
                 tribunal, processo, data_sessao, data_sessao_precisao,
                 relator, votacao,
@@ -341,7 +360,7 @@ class PostgresPipeline:
                 %(texto_integral_unavailable)s, %(source)s,
                 %(ingestion_lag_seconds)s
             )
-            ON CONFLICT (tribunal, processo)
+            ON CONFLICT {on_conflict_cols}
             DO UPDATE SET
                 -- TEXT fields: prefer longer (anti-degrade). DGSI republica
                 -- o mesmo processo com vários doc_ids; alguns sao snippets
