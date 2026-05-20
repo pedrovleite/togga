@@ -60,6 +60,20 @@ class PostgresPipeline:
         # qualquer outcome=updates_changed. Permite auditar edições
         # retroactivas que o delta-only iria ignorar.
         self._monthly_rescan = os.environ.get("MONTHLY_RESCAN", "0") == "1"
+        # PRD multi-acórdão FR-C1: feature flag para escolher chave de
+        # ON CONFLICT. v1 = (tribunal, processo) [legacy, colapsa
+        # multi-acórdão]. v2 = (tribunal, source, url_original) [new,
+        # cada URL = row próprio].
+        self._conflict_key = os.environ.get("PIPELINE_CONFLICT_KEY", "v1")
+        if self._conflict_key not in ("v1", "v2"):
+            logger.warning(
+                "PIPELINE_CONFLICT_KEY=%s não reconhecido — fallback a v1",
+                self._conflict_key,
+            )
+            self._conflict_key = "v1"
+        logger.info(
+            "PostgresPipeline using conflict_key=%s", self._conflict_key,
+        )
 
     def open_spider(self, spider):
         database_url = os.environ.get("DATABASE_URL")
@@ -201,8 +215,8 @@ class PostgresPipeline:
             # Story 3.4: passa crawl_mode para o upsert decidir se
             # regista ingestion_lag. Default 'backfill' = não regista.
             crawl_mode = getattr(spider, "crawl_mode", "backfill")
-            outcome = self._upsert_acordao(item, crawl_mode=crawl_mode)
-            self._upsert_descritores(item)
+            outcome, acordao_id = self._upsert_acordao(item, crawl_mode=crawl_mode)
+            self._upsert_descritores(item, acordao_id=acordao_id)
             self.cursor.execute("RELEASE SAVEPOINT item_save")
             # outcome ∈ {"inserts_new","updates_changed","updates_noop",
             # "skipped_url_collision"}. Tudo o que o pipeline contabiliza
@@ -318,8 +332,13 @@ class PostgresPipeline:
         else:
             params["ingestion_lag_seconds"] = None
 
+        # FR-C1: chave do ON CONFLICT switchável via env var.
+        if self._conflict_key == "v2":
+            on_conflict_cols = "(tribunal, source, url_original)"
+        else:
+            on_conflict_cols = "(tribunal, processo)"
         self.cursor.execute(
-            """
+            f"""
             INSERT INTO acordaos (
                 tribunal, processo, data_sessao, data_sessao_precisao,
                 relator, votacao,
@@ -341,7 +360,7 @@ class PostgresPipeline:
                 %(texto_integral_unavailable)s, %(source)s,
                 %(ingestion_lag_seconds)s
             )
-            ON CONFLICT (tribunal, processo)
+            ON CONFLICT {on_conflict_cols}
             DO UPDATE SET
                 -- TEXT fields: prefer longer (anti-degrade). DGSI republica
                 -- o mesmo processo com vários doc_ids; alguns sao snippets
@@ -432,7 +451,7 @@ class PostgresPipeline:
                 source = EXCLUDED.source,
                 atualizado_em = NOW()
             WHERE acordaos.hash_conteudo IS DISTINCT FROM EXCLUDED.hash_conteudo
-            RETURNING (xmax = 0) AS inserted
+            RETURNING id, (xmax = 0) AS inserted
             """,
             params,
         )
@@ -442,18 +461,22 @@ class PostgresPipeline:
         # linha é devolvida — é o caso updates_noop.
         row = self.cursor.fetchone()
         if row is None:
-            return "updates_noop"
-        outcome = "inserts_new" if row[0] else "updates_changed"
+            return "updates_noop", None
+        acordao_id = row[0]
+        outcome = "inserts_new" if row[1] else "updates_changed"
         # Story 4.5: flagar updates_changed durante a rescan mensal para
         # auditoria de edições retroactivas. Query barata (PK lookup);
         # só corre quando ambas as condições activas.
+        # Multi-acórdão fix (FR-C1 v2): UPDATE pelo `id` específico em
+        # vez de (tribunal, processo) — v2 permite múltiplas rows por
+        # processo, lookup ambíguo. id é exact.
         if outcome == "updates_changed" and self._monthly_rescan:
             self.cursor.execute(
                 "UPDATE acordaos SET last_changed_in_rescan = NOW() "
-                "WHERE tribunal = %s AND processo = %s",
-                (item.get("tribunal"), item.get("processo")),
+                "WHERE id = %s",
+                (acordao_id,),
             )
-        return outcome
+        return outcome, acordao_id
 
     # Sentinela: se um descritor exceder este tamanho, o mais provável é
     # que o parser não conseguiu separar os descritores (HTML do tribunal
@@ -462,11 +485,16 @@ class PostgresPipeline:
     # TEXT, sem limite duro) mas logamos um warning para diagnosticar.
     DESCRITOR_LEN_WARN = 500
 
-    def _upsert_descritores(self, item):
+    def _upsert_descritores(self, item, acordao_id: int | None = None):
         """Insert descritores and link them to the acordao.
 
         Anti-degrade: só substitui o set existente se o NEW tiver ≥
         descritores que o OLD. Senão preserva o set actual.
+
+        `acordao_id`: id retornado pelo INSERT/UPDATE em _upsert_acordao.
+        Em v2 mode múltiplas rows partilham (tribunal, processo) — não
+        podemos lookup por (tribunal, processo) que é ambíguo.
+        None = updates_noop, sem trabalho para fazer.
 
         Razão: DGSI republica acordaos com vários doc_ids, alguns
         snippets sem descritores completos. Sample manual (2026-05-19)
@@ -474,26 +502,8 @@ class PostgresPipeline:
         versão original. Replace cego destrói metadata legítima.
         """
         descritores = item.get("descritores") or []
-        if not descritores:
+        if not descritores or acordao_id is None:
             return
-
-        tribunal = item["tribunal"]
-        processo = item["processo"]
-
-        # Get the acordao ID
-        self.cursor.execute(
-            "SELECT id FROM acordaos WHERE tribunal = %s AND processo = %s",
-            (tribunal, processo),
-        )
-        row = self.cursor.fetchone()
-        if not row:
-            logger.warning(
-                "Could not find acordao %s/%s for descritor linking.",
-                tribunal,
-                processo,
-            )
-            return
-        acordao_id = row[0]
 
         # Anti-degrade: skipa replace se NEW < OLD (preserva conteúdo).
         self.cursor.execute(
