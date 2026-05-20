@@ -17,10 +17,59 @@ reindex 30min + TC re-crawl ~5h).
 - [ ] PR #140 (frontend) merged em main
 - [ ] PR #141 (monitoring) merged em main
 - [ ] PR #142 (Meili) merged em main
+- [ ] PR #143 (este runbook) merged
 - [ ] `data_loss_audit.py` correu (FR-A) — relatório lido
 - [ ] Decisão scope (FR-A3) tomada: TC-only OR cross-tribunal
 - [ ] Snapshot DB pre-migration: `docker exec togga-db-1 pg_dump
       togga > /tmp/togga-pre-023.dump`
+- [ ] **TODOS os crons togga-\* PAUSADOS** (ver Pre-Phase 0)
+
+---
+
+## Pre-Phase 0 — Pause all crons (CRITICAL)
+
+**Race window** (code review MA-4): entre migration apply (Phase 2 drop
+constraint) e pipeline flip v2 (Phase 3 step 4), cron jobs que disparam
+pipeline v1 vão dar `ERROR: there is no unique or exclusion constraint
+matching the ON CONFLICT specification` — porque
+`ON CONFLICT (tribunal, processo)` deixou de existir.
+
+```bash
+ssh togga
+
+# Pausa TODOS os crons togga-* (excepto backup + certbot que não tocam DB)
+sudo bash -c '
+  for f in /etc/cron.d/togga-overnight \
+           /etc/cron.d/togga-daily-update \
+           /etc/cron.d/togga-monthly-full-rescan \
+           /etc/cron.d/togga-rescan-watchdog \
+           /etc/cron.d/togga-tc-backfill-worker \
+           /etc/cron.d/togga-tc-descritores \
+           /etc/cron.d/togga-universe-discover \
+           /etc/cron.d/togga-rate-check \
+           /etc/cron.d/togga-mv-efficiency-refresh; do
+    [ -f "$f" ] && mv "$f" "$f.paused"
+  done
+'
+
+# Verifica: só backup + certbot ficam ON
+ls /etc/cron.d/togga-* 2>/dev/null | grep -v ".paused\|.bak"
+
+# Aborta qualquer crawl/audit container em curso
+docker ps --filter "name=togga-overnight\|togga-crawler-run\|togga-recovery\|togga-audit" \
+  --format "{{.Names}}" | xargs -r docker stop
+```
+
+**Resume após Phase 3 step 7 sucesso** (smoke test v2 OK):
+
+```bash
+sudo bash -c '
+  for f in /etc/cron.d/togga-*.paused; do
+    mv "$f" "${f%.paused}"
+  done
+'
+ls /etc/cron.d/togga-*
+```
 
 ---
 
