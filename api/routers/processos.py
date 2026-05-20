@@ -11,6 +11,8 @@ o primeiro item como single object (clientes legacy).
 Story 4.1 do PRD multi-acórdão.
 """
 
+from datetime import date
+
 import asyncpg
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 
@@ -73,7 +75,7 @@ async def get_processo(
         primary = max(
             items,
             key=lambda r: (
-                r["data_sessao"] or __import__("datetime").date.min,
+                r["data_sessao"] or date.min,
                 r["texto_len"] or 0,
             ),
         )
