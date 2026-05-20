@@ -23,9 +23,11 @@ import meilisearch
 import psycopg2
 import psycopg2.extras
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(_HERE))  # crawler/
+sys.path.insert(0, _HERE)                   # crawler/scripts/
 
-from scripts.index_meilisearch import build_document, BATCH_SIZE
+from index_meilisearch import transform_row as build_document, BATCH_SIZE  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
@@ -62,6 +64,7 @@ def get_db_rows(conn, since_ids: set[int]):
     cur.execute(
         """
         SELECT a.id, a.tribunal, a.processo, a.relator, a.data_sessao,
+               a.data_sessao_precisao, a.votacao,
                a.area_tematica, a.seccao, a.sumario, a.texto_integral,
                a.meio_processual, a.decisao_resumo, a.atualizado_em,
                a.url_original,

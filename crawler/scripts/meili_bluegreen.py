@@ -28,12 +28,16 @@ import meilisearch
 import psycopg2
 import psycopg2.extras
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# Add parent + scripts dirs to path (scripts/ não é package).
+_HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(_HERE))  # crawler/
+sys.path.insert(0, _HERE)                   # crawler/scripts/
 
-# Reusar funções do index_meilisearch.py existente
-from scripts.index_meilisearch import (
+# Reusar funções do index_meilisearch.py. Função canónica é
+# `transform_row` (legacy naming).
+from index_meilisearch import (  # noqa: E402
     INDEX_SETTINGS,
-    build_document,
+    transform_row as build_document,
     BATCH_SIZE,
 )
 
@@ -66,6 +70,7 @@ def populate_v2(index, conn, batch_size: int = BATCH_SIZE):
     cur.execute(
         """
         SELECT a.id, a.tribunal, a.processo, a.relator, a.data_sessao,
+               a.data_sessao_precisao, a.votacao,
                a.area_tematica, a.seccao, a.sumario, a.texto_integral,
                a.meio_processual, a.decisao_resumo, a.atualizado_em,
                a.url_original,
