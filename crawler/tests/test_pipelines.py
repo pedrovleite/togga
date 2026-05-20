@@ -116,3 +116,15 @@ class TestPipelineConflictKey:
         )
         assert "WHEN COALESCE(LENGTH(EXCLUDED.texto_integral), 0)" in sql
         assert ">= COALESCE(LENGTH(acordaos.texto_integral), 0)" in sql
+
+    def test_returning_id_for_descritores_lookup(self):
+        """Multi-acórdão fix MA-1: RETURNING inclui id para descritores
+        link sem ambiguidade em v2 mode (múltiplas rows por processo).
+        """
+        pipe = _setup_pipeline("v2")
+        pipe.process_item(_minimal_item(), MagicMock(name="spider"))
+        sql = next(
+            call[0][0] for call in pipe.cursor.execute.call_args_list
+            if "INSERT INTO acordaos" in call[0][0]
+        )
+        assert "RETURNING id, (xmax = 0) AS inserted" in sql
