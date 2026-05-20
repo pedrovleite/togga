@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from config import settings
 from db.connection import create_pool, close_pool
 from db.redis import create_redis, close_redis
-from routers import admin, admin_tc_backfill, auth, search, acordaos, tribunais, descritores, relatores, payments, stats
+from routers import admin, admin_tc_backfill, auth, search, acordaos, processos, tribunais, descritores, relatores, payments, stats
 from routers.pro import saved, notes, collections, alertas
 
 
@@ -51,6 +51,7 @@ app.add_middleware(
 app.include_router(auth.router, prefix="/auth", tags=["auth"])
 app.include_router(search.router, prefix="", tags=["search"])
 app.include_router(acordaos.router, prefix="/acordaos", tags=["acordaos"])
+app.include_router(processos.router, prefix="/processos", tags=["processos"])
 app.include_router(tribunais.router, prefix="/tribunais", tags=["tribunais"])
 app.include_router(descritores.router, prefix="/descritores", tags=["descritores"])
 app.include_router(relatores.router, prefix="/relatores", tags=["relatores"])
