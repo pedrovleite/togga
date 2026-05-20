@@ -36,6 +36,7 @@ interface TribunalStatus {
   rescan_watchdog_flag: boolean;
   rescan_watchdog_since: string | null;
   rescan_watchdog_consecutive: number;
+  rows_per_unique_proc: number | null;
 }
 
 interface CrawlerStatus {
@@ -479,6 +480,7 @@ export default function CrawlerStatusPage() {
                     <th className="py-2 pr-2 text-right">DB</th>
                     <th className="py-2 pr-2 text-right">Índice DGSI</th>
                     <th className="py-2 pr-2 text-right">Cobertura</th>
+                    <th className="py-2 pr-2 text-right" title="rows / unique processo. > 1.0 = multi-acórdão activo (PRD multi-acordao)">Ratio</th>
                     <th className="py-2 pr-2 text-right">Cursor</th>
                     <th className="py-2 pr-2">Modo</th>
                     <th
@@ -540,6 +542,15 @@ export default function CrawlerStatusPage() {
                         <span className={t.coverage_pct >= 80 ? "font-semibold text-green-600 dark:text-green-400" : t.coverage_pct >= 30 ? "text-amber-600 dark:text-amber-400" : "text-red-600 dark:text-red-400"}>
                           {t.coverage_pct.toFixed(1)}%
                         </span>
+                      </td>
+                      <td className="py-2 pr-2 text-right tabular-nums">
+                        {t.rows_per_unique_proc !== null && t.rows_per_unique_proc !== undefined ? (
+                          <span className={t.rows_per_unique_proc > 1.0 ? "font-semibold text-green-600 dark:text-green-400" : "text-neutral-500"} title="rows / unique processo">
+                            {t.rows_per_unique_proc.toFixed(3)}
+                          </span>
+                        ) : (
+                          <span className="text-neutral-400">—</span>
+                        )}
                       </td>
                       <td className="py-2 pr-2 text-right tabular-nums text-neutral-500">
                         {t.last_start?.toLocaleString("pt-PT") ?? "—"}
