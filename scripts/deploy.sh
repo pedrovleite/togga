@@ -96,6 +96,26 @@ if [ "$PULLED" -eq 1 ]; then
     $COMPOSE up -d --build api frontend
 fi
 
+# FR-D1 (PRD daily-update-overhaul): re-install + restart cron quando
+# scripts/cron.d/ mudou no pull. Cron daemon Vixie/ISC não auto-recarrega
+# cron.d changes — comprovado 2026-05-21 com daily-update + coverage
+# health-check + tc-stubs-retry todos a não disparar. Sync files +
+# systemctl restart.
+if [ "$PULLED" -eq 1 ]; then
+    if git diff --name-only "$HEAD_BEFORE" HEAD -- scripts/cron.d/ 2>/dev/null | grep -q .; then
+        log "cron.d changes detected — sync + restart cron"
+        for f in scripts/cron.d/*; do
+            [ -f "$f" ] || continue
+            name=$(basename "$f")
+            cp "$f" "/etc/cron.d/$name"
+            chmod 644 "/etc/cron.d/$name"
+            echo "  /etc/cron.d/$name updated"
+        done
+        systemctl restart cron
+        echo "  cron daemon restarted"
+    fi
+fi
+
 log "restarting nginx"
 # With the dynamic resolver in nginx.conf this is mostly a no-op, but
 # ensures any nginx.conf change in the pull lands and reloads the SSL

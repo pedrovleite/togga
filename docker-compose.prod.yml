@@ -73,6 +73,10 @@ services:
       # Story 4.4: kill-switch para delta-only. =0 força backfill clássico
       # em todos os spiders. Mudar via scripts/disable-delta-only.sh.
       DELTA_ONLY_ENABLED: ${DELTA_ONLY_ENABLED:-1}
+      # FR-C1 PRD multi-acordao: v2 = UNIQUE (tribunal, source, url_original).
+      # v1 = legacy UNIQUE (tribunal, processo) — colapsa multi-acórdão.
+      # Remover branch v1 do pipelines.py após 2026-05-28 (7d soak).
+      PIPELINE_CONFLICT_KEY: ${PIPELINE_CONFLICT_KEY:-v2}
     depends_on:
       db:
         condition: service_healthy
@@ -119,6 +123,8 @@ services:
       MEILISEARCH_URL: http://meilisearch:7700
       MEILI_MASTER_KEY: ${MEILI_MASTER_KEY}
       DELTA_ONLY_ENABLED: ${DELTA_ONLY_ENABLED:-1}
+      # Mesma var que api — PRD multi-acordao FR-C1.
+      PIPELINE_CONFLICT_KEY: ${PIPELINE_CONFLICT_KEY:-v2}
     depends_on:
       db:
         condition: service_healthy
