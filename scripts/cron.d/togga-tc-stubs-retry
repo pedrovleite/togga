@@ -1,0 +1,15 @@
+# /etc/cron.d/togga-tc-stubs-retry
+#
+# Retry semanal de TC tc_official empty stubs (~4min).
+# Idempotente, com lock dedicado + gate vs overnight tc_official.
+#
+# Instalação:
+#   sudo cp scripts/cron.d/togga-tc-stubs-retry /etc/cron.d/
+#   sudo chmod 644 /etc/cron.d/togga-tc-stubs-retry
+
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# Domingo 06:00 UTC — após daily-update (04:30) acabar e antes do
+# overnight tc_official slot. Window livre, lista pequena.
+0 6 * * 0 root /opt/togga/scripts/tc-stubs-retry-weekly.sh >> /var/log/togga-tc-stubs-retry.log 2>&1
