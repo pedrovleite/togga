@@ -523,7 +523,7 @@ class PostgresPipeline:
         if new_count < existing_count and existing_count > 0:
             logger.debug(
                 "%s/%s descritores: NEW=%d < OLD=%d — preservando set",
-                tribunal, processo, new_count, existing_count,
+                item.get("tribunal"), item.get("processo"), new_count, existing_count,
             )
             return
 
@@ -553,7 +553,7 @@ class PostgresPipeline:
                 logger.warning(
                     "%s/%s: descritor com %d chars (>%d) — possível"
                     " falha de separador no parser. Primeiros 100: %r",
-                    tribunal, processo, len(descritor_raw),
+                    item.get("tribunal"), item.get("processo"), len(descritor_raw),
                     self.DESCRITOR_LEN_WARN, descritor_raw[:100],
                 )
 
