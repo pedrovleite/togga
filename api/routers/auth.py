@@ -190,7 +190,7 @@ async def forgot_password(
     # Send email via Resend
     if settings.resend_api_key:
         resend.api_key = settings.resend_api_key
-        reset_url = f"{settings.frontend_url}/reset-password?token={token}"
+        reset_url = f"{settings.frontend_url}/auth/reset-password?token={token}"
 
         resend.Emails.send(
             {
