@@ -11,9 +11,24 @@
 **Versão:** 1.0
 **Data:** 2026-05-16
 **Autor:** Pedro (Product Owner) — Phoenix workflow
-**Estado:** Draft
+**Estado:** ✅ COMPLETE — goal atingido via alternate path (arquivado 2026-05-21)
 **Origem:** auditoria 2026-05-16 disparada por observação user-facing de
 ritmo plano (0 inserts em 6h apesar de overnight 12:00 ter corrido).
+
+> **Resolução**: Goal "coverage ≥90%" atingido (DGSI 100% em 11/11
+> tribunais). Path real foi diferente do desenhado:
+>
+> - ✅ Fase 1 (cursor debug PR #111, hard limit #113)
+> - ✅ Fase 2 (LIFO priority fix #114 — ROOT CAUSE = Scrapy LIFO inversion,
+>   diferente das hipóteses H1-H6 do PRD)
+> - 🚫 Fase 3-6 (re-discovery automation, range-aware, drenagem cron)
+>   **NÃO shippadas** — recovery aconteceu via path alternativo
+>   (`audit_coverage` scripts PR #129/#135 + cross-tribunal recovery
+>   incorporada no PRD multi-acordao). Operator-triggered audits provaram
+>   suficientes.
+>
+> **Follow-up minimal**: ver `scripts/coverage-health-check.sh` para
+> alerta horário de coverage drift (substitui FR-B2/B3 com solução leve).
 Ver `prd-togga-backfill-efficiency.md` (Phase 2 — eliminação de noop) e
 `prd-togga-backfill-acceleration.md` (Phase 1 — capacidade) como
 referência histórica. Esta PRD ataca um gap **estrutural** que sobrevive

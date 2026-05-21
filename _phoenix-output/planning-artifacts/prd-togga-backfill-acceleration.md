@@ -7,9 +7,15 @@
 **Versão:** 1.0
 **Data:** 2026-05-15
 **Autor:** Pedro (Product Owner) — gerado via phoenix-create-prd
-**Estado:** Draft
+**Estado:** ✅ COMPLETE (arquivado 2026-05-21, superseded por backfill-efficiency)
 **Origem:** auditoria de ritmo de backfill 2026-05-15 (resposta à dor
 "o backfill está a demorar uma eternidade").
+
+> **Resolução**: Fases 1-4 todas merged (PRs #48-#51 + commits 22c7c48,
+> 36085dd, 8721219, 43191e6). Cache RFC2616, concorrência 2/4, two-phase
+> crawl, FOCUS_TRIBUNAIS + tc_official, trabalho útil/desperdício metric
+> shippados. Effectiveness improvements continuaram no PRD
+> backfill-efficiency.
 
 ---
 

@@ -7,7 +7,11 @@
 **Versão:** 1.0
 **Data:** 2026-05-15
 **Autor:** Pedro (Product Owner) — gerado via phoenix-create-prd
-**Estado:** Draft
+**Estado:** ✅ COMPLETE (arquivado 2026-05-21)
+
+> **Resolução**: Stories 0.1-5.4 todas merged em PRs #52-#74 (15-16/05).
+> Radix overlays, useAuthMe, a11y WCAG AA, JSON-LD, format-text cleanup,
+> back-to-search shippados. Fase 5 P2 polish marcado opcional.
 **Origem:** auditoria em sessão Claude Code de 2026-05-15 + PR [#52](https://github.com/pedrovleite/togga/pull/52)
 
 ---
