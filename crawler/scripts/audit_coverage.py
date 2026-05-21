@@ -223,13 +223,14 @@ def main() -> int:
         with conn.cursor() as cur:
             cur.execute(
                 """
-                SELECT COALESCE(SUM(universe_size), 0)
+                SELECT universe_size
                 FROM tribunal_source_universe
-                WHERE tribunal = %s
+                WHERE tribunal = %s AND source = 'dgsi'
                 """,
                 (tribunal,),
             )
-            universe_floor = cur.fetchone()[0] or None
+            row = cur.fetchone()
+            universe_floor = row[0] if row else None
         if universe_floor:
             logger.info(
                 "universe floor (de tribunal_source_universe): %d",
@@ -242,6 +243,24 @@ def main() -> int:
             min_start_floor=universe_floor,
         )
         db_ids = get_db_ids(conn, tribunal)
+
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO tribunal_source_universe
+                  (tribunal, source, universe_size, updated_at)
+                VALUES (%s, 'dgsi', %s, NOW())
+                ON CONFLICT (tribunal, source) DO UPDATE
+                SET universe_size = GREATEST(
+                        tribunal_source_universe.universe_size,
+                        EXCLUDED.universe_size
+                    ),
+                    updated_at = NOW()
+                """,
+                (tribunal, len(grid_ids)),
+            )
+        conn.commit()
+        logger.info("tribunal_source_universe %s/dgsi ← %d", tribunal, len(grid_ids))
     finally:
         conn.close()
 
