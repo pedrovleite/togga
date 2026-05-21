@@ -69,16 +69,17 @@ _RE_LISBOA_DATE_ISO = re.compile(
 # "Processo n.º 595/2026" — número e ano do processo.
 # `:?` tolera o formato pré-2010 com dois-pontos: "Processo: n.º 189/89".
 _RE_PROCESSO = re.compile(
-    r"Processo\s*:?\s*n\.[ºo°]\s*(\d+(?:[\-/]\d+)*)\s*[/\-]?\s*(\d{2,4})?",
+    r"Processo\s*:?\s*(?:n\.?[ºo°]?\.?\s*)?(\d+(?:[\-/]\d+)*)\s*[/\-]?\s*(\d{2,4})?",
     re.IGNORECASE,
 )
 
 # "ACÓRDÃO Nº 409/2026" no body / title.
 # \s tolera o newline que o BS4 introduz entre "ACÓRDÃO" e "Nº" no get_text.
-# `(?:N[º\.°]?\s*)?` torna o "Nº" opcional para o formato antigo dos anos
-# 80 (e.g. <title>Acórdão 170/1986</title>) que não tem o prefixo.
+# `N\.?[º°]?\.?` aceita N, N., Nº, N°, N.º, N.° (modern TC writes "N.º").
+# Todo o prefixo é opcional para o formato antigo dos anos 80
+# (e.g. <title>Acórdão 170/1986</title>).
 _RE_ACORDAO_NUM = re.compile(
-    r"AC[ÓO]RD[ÃA]O\s+(?:N[º\.°]?\s*)?(\d+)\s*/\s*(\d{2,4})",
+    r"AC[ÓO]RD[ÃA]O\s+(?:N\.?[º°]?\.?\s*)?(\d+)\s*/\s*(\d{2,4})",
     re.IGNORECASE | re.DOTALL,
 )
 
