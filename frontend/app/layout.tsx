@@ -76,6 +76,12 @@ export default function RootLayout({
                 >
                   Histórico
                 </Link>
+                <Link
+                  href="/alertas"
+                  className="text-neutral-600 hover:text-foreground dark:text-neutral-400"
+                >
+                  Alertas
+                </Link>
               </nav>
             </div>
             <div className="flex items-center gap-2">
