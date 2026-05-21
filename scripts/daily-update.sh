@@ -13,9 +13,16 @@
 # exit code de pipes (caso contrário `cmd | tee` mascara falha de cmd).
 set -eo pipefail
 
+# FR-E3: DAILY_DEBUG=1 activa `set -x` para traceback completo do shell.
+# Off por default (verbose demais em logs normais).
+if [ "${DAILY_DEBUG:-0}" = "1" ]; then
+    set -x
+fi
+
 LOG_DIR="${TOGGA_LOG_DIR:-/var/log/togga}"
 mkdir -p "$LOG_DIR"
 LOG_FILE="$LOG_DIR/delta-$(date +%Y-%m-%d).log"
+STATS_FILE="$LOG_DIR/delta-daily-stats-$(date +%Y-%m-%d).tsv"
 
 log() { echo "$@" | tee -a "$LOG_FILE"; }
 
@@ -41,7 +48,9 @@ fi
 
 HC_URL="${HC_PING_URL:-}"
 [ -n "$HC_URL" ] && curl -fsS -m 10 --retry 3 -o /dev/null "$HC_URL/start" || true
-trap '_rc=$?; [ -n "$HC_URL" ] && curl -fsS -m 10 --retry 3 -o /dev/null "$HC_URL/$_rc" || true' EXIT
+# Trap só para crashes inesperados (rc != 0 não capturado). End-of-run
+# ping com body summary é explícito no fim do script (FR-E1/E2).
+trap '_rc=$?; if [ "$_rc" -ne 0 ] && [ -n "$HC_URL" ]; then curl -fsS -m 10 --retry 3 --data "crashed rc=$_rc" "$HC_URL/$_rc" || true; fi' EXIT
 
 cd /opt/togga
 
@@ -99,31 +108,45 @@ STATUS_DIR="/tmp/daily-status-$$"
 mkdir -p "$STATUS_DIR"
 trap 'rm -rf "$STATUS_DIR"' EXIT
 
-# Runner: timeout 30m + retry 1× + status file output. Exported para
-# xargs poder invocar via bash -c.
+# Runner: timeout 30m + retry 1× + status/stats file output. Exported
+# para xargs poder invocar via bash -c.
+#
+# Per-spider output redirecionado a $status_dir/$s.log (separado do
+# LOG_FILE central, para parsing limpo de stats). Depois concatena-se
+# ao LOG_FILE para preservar contexto cronológico.
 run_spider() {
     local s="$1"
     local timeout_val="$2"
     local delta_pages="$3"
     local log_file="$4"
     local status_dir="$5"
+    local spider_log="$status_dir/$s.log"
     local attempt=1
     while [ $attempt -le 2 ]; do
-        echo "--- $(date) $s (delta_pages=$delta_pages, attempt=$attempt/2) ---" >> "$log_file"
+        echo "--- $(date) $s (delta_pages=$delta_pages, attempt=$attempt/2) ---" > "$spider_log"
         if timeout "$timeout_val" docker compose -f docker-compose.prod.yml --profile crawl run --rm crawler \
             scrapy crawl "$s" -a "delta_pages=$delta_pages" \
-            >> "$log_file" 2>&1; then
+            >> "$spider_log" 2>&1; then
+            cat "$spider_log" >> "$log_file"
+            # FR-D2: extract per-spider stats do output Scrapy (Python dict
+            # dumped no fim do crawl).
+            local inserts=$(grep -oE "'togga/inserts_new': [0-9]+" "$spider_log" | tail -1 | awk -F": " '{print $2}')
+            local changed=$(grep -oE "'togga/updates_changed': [0-9]+" "$spider_log" | tail -1 | awk -F": " '{print $2}')
+            local noop=$(grep -oE "'togga/updates_noop': [0-9]+" "$spider_log" | tail -1 | awk -F": " '{print $2}')
+            local errors=$(grep -oE "'log_count/ERROR': [0-9]+" "$spider_log" | tail -1 | awk -F": " '{print $2}')
+            printf '%s\t%s\t%s\t%s\t%s\n' "$s" "${inserts:-0}" "${changed:-0}" "${noop:-0}" "${errors:-0}" > "$status_dir/$s.stats"
             echo "OK" > "$status_dir/$s"
             return 0
         fi
         local rc=$?
         if [ "$rc" -eq 124 ]; then
-            echo "--- $(date) $s timeout após $timeout_val (attempt=$attempt) ---" >> "$log_file"
+            echo "--- $(date) $s timeout após $timeout_val (attempt=$attempt) ---" >> "$spider_log"
         else
-            echo "--- $(date) $s failed rc=$rc (attempt=$attempt) ---" >> "$log_file"
+            echo "--- $(date) $s failed rc=$rc (attempt=$attempt) ---" >> "$spider_log"
         fi
         attempt=$((attempt + 1))
     done
+    cat "$spider_log" >> "$log_file"
     echo "FAILED" > "$status_dir/$s"
     return 1
 }
@@ -155,11 +178,55 @@ ELAPSED=$(( $(date +%s) - START ))
 # DB problem e devíamos saber.
 COUNT_AFTER=$(docker compose -f docker-compose.prod.yml exec -T db psql -U postgres -d togga -t -A -c "SELECT COUNT(*) FROM acordaos;" | tr -d '[:space:]')
 NOVOS=$(( COUNT_AFTER - COUNT_BEFORE ))
-log "=== $(date) DONE — total ${ELAPSED}s ($((ELAPSED/60)) min), +${NOVOS} novos ==="
 
+# FR-D2: aggregate stats TSV file. Header + per-spider rows.
+{
+    printf 'spider\tinserts\tchanged\tnoop\terrors\n'
+    for s in "${SPIDERS[@]}"; do
+        if [ -f "$STATUS_DIR/$s.stats" ]; then
+            cat "$STATUS_DIR/$s.stats"
+        else
+            printf '%s\tNA\tNA\tNA\tNA\n' "$s"
+        fi
+    done
+} > "$STATS_FILE"
+
+TOTAL_ERRORS=$(awk -F'\t' 'NR>1 && $5 ~ /^[0-9]+$/ {s+=$5} END {print s+0}' "$STATS_FILE")
+TC_OFFICIAL_NEW=$(awk -F'\t' '$1=="tc_official" && $2 ~ /^[0-9]+$/ {print $2; exit}' "$STATS_FILE")
+TC_OFFICIAL_NEW="${TC_OFFICIAL_NEW:-0}"
+SPIDERS_OK=$((${#SPIDERS[@]} - ${#FAILED_SPIDERS[@]}))
+
+log "=== $(date) DONE — total ${ELAPSED}s ($((ELAPSED/60)) min), +${NOVOS} novos, ${SPIDERS_OK}/${#SPIDERS[@]} ok, errors=${TOTAL_ERRORS}, tc_official_new=${TC_OFFICIAL_NEW} ==="
+
+# FR-D3: audit log entry estruturado com summary fields. Fail-soft
+# (|| true) porque uma falha aqui não justifica abortar — a run em si
+# foi bem-sucedida e este insert é só metadata.
+FAILED_JSON=$(printf '%s\n' "${FAILED_SPIDERS[@]}" | jq -R . | jq -s -c . 2>/dev/null || echo '[]')
 docker compose -f docker-compose.prod.yml exec -T db psql -U postgres -d togga -c \
-  "INSERT INTO admin_audit_log (admin_id, acao, detalhes) VALUES (NULL, 'system_delta_update', '{\"duracao_seg\": $ELAPSED, \"novos\": $NOVOS, \"total\": $COUNT_AFTER, \"delta_pages\": $DELTA_PAGES}'::jsonb);" \
-  > /dev/null 2>&1 || true
+  "INSERT INTO admin_audit_log (admin_id, acao, detalhes) VALUES (NULL, 'system_delta_update', '{
+      \"duracao_seg\": $ELAPSED,
+      \"novos\": $NOVOS,
+      \"total\": $COUNT_AFTER,
+      \"delta_pages\": $DELTA_PAGES,
+      \"spiders_ok\": $SPIDERS_OK,
+      \"spiders_total\": ${#SPIDERS[@]},
+      \"spiders_failed\": $FAILED_JSON,
+      \"errors_total\": $TOTAL_ERRORS,
+      \"tc_official_new\": $TC_OFFICIAL_NEW
+  }'::jsonb);" \
+  > /dev/null 2>&1 || log "WARNING: audit_log insert falhou"
+
+# FR-E1+E2: HC ping com body summary e routing para /fail em partial failure.
+if [ -n "$HC_URL" ]; then
+    SUMMARY="+${NOVOS} novos | ${SPIDERS_OK}/${#SPIDERS[@]} ok | wall=$((ELAPSED/60))min | errors=${TOTAL_ERRORS}"
+    if [ "${#FAILED_SPIDERS[@]}" -gt 0 ]; then
+        SUMMARY="$SUMMARY | FAILED: ${FAILED_SPIDERS[*]}"
+        curl -fsS -m 10 --retry 3 --data "$SUMMARY" "$HC_URL/fail" || true
+    else
+        curl -fsS -m 10 --retry 3 --data "$SUMMARY" "$HC_URL" || true
+    fi
+fi
 
 # Rotação 30 dias
 find "$LOG_DIR" -name 'delta-*.log' -mtime +30 -delete 2>/dev/null || true
+find "$LOG_DIR" -name 'delta-daily-stats-*.tsv' -mtime +90 -delete 2>/dev/null || true
