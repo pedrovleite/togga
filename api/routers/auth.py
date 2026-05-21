@@ -8,7 +8,7 @@ from pydantic import BaseModel, EmailStr
 
 from config import settings
 from dependencies import get_current_user, get_db, require_auth
-from models.user import UserCreate, UserLogin, UserResponse
+from models.user import DigestHoraUpdate, UserCreate, UserLogin, UserResponse
 from services.auth_service import hash_password, verify_password
 
 router = APIRouter()
@@ -275,4 +275,37 @@ async def me(user: dict = Depends(require_auth)) -> UserResponse:
         plano=user["plano"],
         plano_ativo_ate=user.get("plano_ativo_ate"),
         is_admin=user.get("is_admin", False),
+        digest_hora=user.get("digest_hora", 8),
+    )
+
+
+@router.patch("/me/digest-hora", response_model=UserResponse)
+async def update_digest_hora(
+    body: DigestHoraUpdate,
+    user: dict = Depends(require_auth),
+    db=Depends(get_db),
+) -> UserResponse:
+    """Update the user's daily digest hour (0-23 Europe/Lisbon).
+
+    Used by `/alertas` UI dropdown. Validated via CHECK constraint
+    no DB schema (migration 025) — passes through if hora válida.
+    """
+    if not (0 <= body.digest_hora <= 23):
+        raise HTTPException(
+            status_code=400,
+            detail="digest_hora deve estar entre 0 e 23",
+        )
+    await db.execute(
+        "UPDATE utilizadores SET digest_hora = $1 WHERE id = $2",
+        body.digest_hora,
+        user["id"],
+    )
+    return UserResponse(
+        id=user["id"],
+        email=user["email"],
+        nome=user["nome"],
+        plano=user["plano"],
+        plano_ativo_ate=user.get("plano_ativo_ate"),
+        is_admin=user.get("is_admin", False),
+        digest_hora=body.digest_hora,
     )
