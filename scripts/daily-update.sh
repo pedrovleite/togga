@@ -86,33 +86,59 @@ COUNT_BEFORE=$(docker compose -f docker-compose.prod.yml exec -T db psql -U post
 log "=== mode: daily-update (top of index only, delta_pages=$DELTA_PAGES) ==="
 log "=== $(date) Delta update (delta_pages=$DELTA_PAGES, db: $COUNT_BEFORE) | log: $LOG_FILE ==="
 
-# FR-B1+B2: timeout per spider + retry 1× em falha.
-# `timeout 30m` mata o spider (e o docker compose run) se exceder 30min.
-# Retry: se primeira tentativa falha (timeout OU exit code != 0),
-# tentamos 1× mais. Isto cobre transientes 503 do DGSI e timeouts
-# durante peak hours.
+# FR-C1: parallelize 3 spiders concurrent via xargs -P3. DGSI tolera
+# 7 paralel em overnight; daily com 3 fica polite (~3 req/s total
+# combinado). tc_official corre em paralel via servidor diferente, sem
+# disputa.
+#
+# Status per spider escrito em /tmp/daily-status-$$/$spider para
+# coletar failures cross-process após `xargs` terminar.
 SPIDER_TIMEOUT="${SPIDER_TIMEOUT:-30m}"
+PARALLEL="${PARALLEL:-3}"
+STATUS_DIR="/tmp/daily-status-$$"
+mkdir -p "$STATUS_DIR"
+trap 'rm -rf "$STATUS_DIR"' EXIT
+
+# Runner: timeout 30m + retry 1× + status file output. Exported para
+# xargs poder invocar via bash -c.
+run_spider() {
+    local s="$1"
+    local timeout_val="$2"
+    local delta_pages="$3"
+    local log_file="$4"
+    local status_dir="$5"
+    local attempt=1
+    while [ $attempt -le 2 ]; do
+        echo "--- $(date) $s (delta_pages=$delta_pages, attempt=$attempt/2) ---" >> "$log_file"
+        if timeout "$timeout_val" docker compose -f docker-compose.prod.yml --profile crawl run --rm crawler \
+            scrapy crawl "$s" -a "delta_pages=$delta_pages" \
+            >> "$log_file" 2>&1; then
+            echo "OK" > "$status_dir/$s"
+            return 0
+        fi
+        local rc=$?
+        if [ "$rc" -eq 124 ]; then
+            echo "--- $(date) $s timeout após $timeout_val (attempt=$attempt) ---" >> "$log_file"
+        else
+            echo "--- $(date) $s failed rc=$rc (attempt=$attempt) ---" >> "$log_file"
+        fi
+        attempt=$((attempt + 1))
+    done
+    echo "FAILED" > "$status_dir/$s"
+    return 1
+}
+export -f run_spider
+
+printf '%s\n' "${SPIDERS[@]}" \
+    | xargs -n1 -P"$PARALLEL" -I {} bash -c \
+        'run_spider "$@"' _ {} "$SPIDER_TIMEOUT" "$DELTA_PAGES" "$LOG_FILE" "$STATUS_DIR" \
+    || true  # xargs exit non-zero se algum spider falhar; recolhemos via files
+
 FAILED_SPIDERS=()
 for s in "${SPIDERS[@]}"; do
-  attempt=1
-  while [ $attempt -le 2 ]; do
-    log "--- $(date) $s (delta_pages=$DELTA_PAGES, attempt=$attempt/2) ---"
-    if timeout "$SPIDER_TIMEOUT" docker compose -f docker-compose.prod.yml --profile crawl run --rm crawler \
-        scrapy crawl "$s" -a "delta_pages=$DELTA_PAGES" \
-        2>&1 | tee -a "$LOG_FILE" | grep -E 'item_scraped_count|finish_reason|Failed to process|Traceback'; then
-      break  # Sucesso
-    fi
-    rc=${PIPESTATUS[0]}
-    if [ "$rc" -eq 124 ]; then
-        log "--- $(date) $s timeout após $SPIDER_TIMEOUT (attempt=$attempt) ---"
-    else
-        log "--- $(date) $s failed rc=$rc (attempt=$attempt) ---"
-    fi
-    attempt=$((attempt + 1))
-    if [ $attempt -gt 2 ]; then
+    if [ -f "$STATUS_DIR/$s" ] && grep -q "FAILED" "$STATUS_DIR/$s"; then
         FAILED_SPIDERS+=("$s")
     fi
-  done
 done
 if [ "${#FAILED_SPIDERS[@]}" -gt 0 ]; then
     log "=== $(date) $((${#FAILED_SPIDERS[@]}))/${#SPIDERS[@]} spider(s) FAILED após retry: ${FAILED_SPIDERS[*]} ==="
