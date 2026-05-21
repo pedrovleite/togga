@@ -101,6 +101,15 @@ export default function LoginPage() {
           </button>
         </form>
 
+        <p className="mt-4 text-center text-sm text-neutral-500">
+          <Link
+            href="/auth/forgot-password"
+            className="hover:text-foreground hover:underline"
+          >
+            Esqueci-me da password
+          </Link>
+        </p>
+
         {!config?.beta_mode && (
           <p className="mt-4 text-center text-sm text-neutral-500">
             Ainda não tem conta?{" "}
