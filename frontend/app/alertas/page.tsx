@@ -13,20 +13,27 @@ const TRIBUNAIS = [
 
 interface Alerta {
   id: number;
+  nome: string | null;
   query: string;
   tribunais: string[] | null;
+  area_tematica: string | null;
   ativo: boolean;
   criado_em: string;
 }
+
+const HORAS = Array.from({ length: 24 }, (_, i) => i);
 
 export default function AlertasPage() {
   const [alertas, setAlertas] = useState<Alerta[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [nome, setNome] = useState("");
   const [query, setQuery] = useState("");
+  const [areaTematica, setAreaTematica] = useState("");
   const [selectedTribunais, setSelectedTribunais] = useState<string[]>([]);
   const [creating, setCreating] = useState(false);
   const [deleteId, setDeleteId] = useState<number | null>(null);
+  const [digestHora, setDigestHora] = useState<number>(8);
 
   async function fetchAlertas() {
     try {
@@ -49,7 +56,32 @@ export default function AlertasPage() {
     }
   }
 
-  useEffect(() => { fetchAlertas(); }, []);
+  async function fetchDigestHora() {
+    try {
+      const res = await fetch(`${API_URL}/auth/me`, { credentials: "include" });
+      if (res.ok) {
+        const data = await res.json();
+        if (typeof data.digest_hora === "number") {
+          setDigestHora(data.digest_hora);
+        }
+      }
+    } catch { /* ignore */ }
+  }
+
+  async function updateDigestHora(h: number) {
+    setDigestHora(h);
+    await fetch(`${API_URL}/auth/me/digest-hora`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ digest_hora: h }),
+    });
+  }
+
+  useEffect(() => {
+    fetchAlertas();
+    fetchDigestHora();
+  }, []);
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -63,12 +95,16 @@ export default function AlertasPage() {
         headers: { "Content-Type": "application/json" },
         credentials: "include",
         body: JSON.stringify({
+          nome: nome.trim() || null,
           query: q,
           tribunais: selectedTribunais.length > 0 ? selectedTribunais : null,
+          area_tematica: areaTematica.trim() || null,
         }),
       });
       if (res.ok) {
+        setNome("");
         setQuery("");
+        setAreaTematica("");
         setSelectedTribunais([]);
         fetchAlertas();
       } else {
@@ -151,14 +187,49 @@ export default function AlertasPage() {
         </p>
       )}
 
+      {/* Digest hour picker */}
+      <div className="mt-6 flex items-center justify-between rounded-lg border border-neutral-200 bg-neutral-50 p-3 dark:border-neutral-800 dark:bg-neutral-900">
+        <div>
+          <p className="text-sm font-medium">Receber digest diário às</p>
+          <p className="text-xs text-neutral-500">
+            1 email/dia com novidades de todos os alertas activos
+          </p>
+        </div>
+        <select
+          value={digestHora}
+          onChange={(e) => updateDigestHora(parseInt(e.target.value, 10))}
+          className="rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-sm dark:border-neutral-700 dark:bg-neutral-800"
+        >
+          {HORAS.map((h) => (
+            <option key={h} value={h}>
+              {h.toString().padStart(2, "0")}:00 (Lisboa)
+            </option>
+          ))}
+        </select>
+      </div>
+
       {/* Create form */}
-      <form onSubmit={handleCreate} className="mt-6 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
+      <form onSubmit={handleCreate} className="mt-4 rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
         <label className="text-sm font-medium">Novo alerta</label>
+        <input
+          type="text"
+          value={nome}
+          onChange={(e) => setNome(e.target.value)}
+          placeholder="Nome (opcional, ex: Casos médicos)"
+          className="mt-2 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-neutral-500 dark:border-neutral-700 dark:bg-neutral-900"
+        />
         <input
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Ex: responsabilidade civil extracontratual"
+          className="mt-2 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-neutral-500 dark:border-neutral-700 dark:bg-neutral-900"
+        />
+        <input
+          type="text"
+          value={areaTematica}
+          onChange={(e) => setAreaTematica(e.target.value)}
+          placeholder="Área temática (opcional, ex: Direito Penal)"
           className="mt-2 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-neutral-500 dark:border-neutral-700 dark:bg-neutral-900"
         />
 
@@ -207,6 +278,9 @@ export default function AlertasPage() {
             }`}
           >
             <div>
+              {a.nome && (
+                <p className="text-xs font-medium uppercase tracking-wide text-neutral-400">{a.nome}</p>
+              )}
               <p className="text-sm font-medium">{a.query}</p>
               <div className="mt-1 flex items-center gap-2">
                 {a.tribunais ? (
@@ -220,6 +294,11 @@ export default function AlertasPage() {
                   ))
                 ) : (
                   <span className="text-[10px] text-neutral-400">Todos os tribunais</span>
+                )}
+                {a.area_tematica && (
+                  <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+                    {a.area_tematica}
+                  </span>
                 )}
               </div>
             </div>
