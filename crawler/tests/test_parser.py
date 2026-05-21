@@ -373,3 +373,27 @@ class TestTCOfficialParser:
         assert m is not None
         assert m.group(1) == "409"
         assert m.group(2) == "2026"
+
+    def test_acordao_num_regex_accepts_n_dot_ordinal(self):
+        """Regression: TC moderno (~2017+) usa "N.º" (N + período + ordinal)
+        no header: "ACÓRDÃO N.º 417/17". O regex antigo
+        `N[º\\.°]?` aceitava UM char depois do N e falhava em "N.º"
+        (dois chars). Confirmado em sample 2026-05-21 sobre tc_missing_v4:
+        ~13% dos URLs missing eram modern format dropped por esta razão.
+        """
+        from parsers.tc_parser import _RE_ACORDAO_NUM
+        m = _RE_ACORDAO_NUM.search("ACÓRDÃO N.º 417/17")
+        assert m is not None
+        assert m.group(1) == "417"
+        assert m.group(2) == "17"
+
+    def test_processo_regex_accepts_no_n_prefix(self):
+        """Regression: TC moderno escreve "Processo 771/2016" sem o "n.º"
+        prefix entre "Processo" e o número. Ex: o header completo é
+        "ACÓRDÃO N.º 417/17 Processo 771/2016 1.ª Secção".
+        Confirmado em sample 2026-05-21 sobre tc_missing_v4.
+        """
+        from parsers.tc_parser import _RE_PROCESSO
+        m = _RE_PROCESSO.search("Processo\n771/2016 1.ª")
+        assert m is not None
+        assert m.group(1) == "771/2016"
