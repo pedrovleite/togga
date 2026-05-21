@@ -48,9 +48,6 @@ fi
 
 HC_URL="${HC_PING_URL:-}"
 [ -n "$HC_URL" ] && curl -fsS -m 10 --retry 3 -o /dev/null "$HC_URL/start" || true
-# Trap só para crashes inesperados (rc != 0 não capturado). End-of-run
-# ping com body summary é explícito no fim do script (FR-E1/E2).
-trap '_rc=$?; if [ "$_rc" -ne 0 ] && [ -n "$HC_URL" ]; then curl -fsS -m 10 --retry 3 --data "crashed rc=$_rc" "$HC_URL/$_rc" || true; fi' EXIT
 
 cd /opt/togga
 
@@ -106,7 +103,16 @@ SPIDER_TIMEOUT="${SPIDER_TIMEOUT:-30m}"
 PARALLEL="${PARALLEL:-3}"
 STATUS_DIR="/tmp/daily-status-$$"
 mkdir -p "$STATUS_DIR"
-trap 'rm -rf "$STATUS_DIR"' EXIT
+# Trap único: cleanup status dir + ping /fail em crash inesperado.
+# End-of-run ping com body summary é explícito no fim (FR-E1/E2).
+cleanup_exit() {
+    _rc=$?
+    rm -rf "$STATUS_DIR"
+    if [ "$_rc" -ne 0 ] && [ -n "${HC_URL:-}" ]; then
+        curl -fsS -m 10 --retry 3 --data "crashed rc=$_rc" "$HC_URL/$_rc" || true
+    fi
+}
+trap cleanup_exit EXIT
 
 # Runner: timeout 30m + retry 1× + status/stats file output. Exported
 # para xargs poder invocar via bash -c.
@@ -216,7 +222,16 @@ log "=== $(date) DONE — total ${ELAPSED}s ($((ELAPSED/60)) min), +${NOVOS} nov
 # FR-D3: audit log entry estruturado com summary fields. Fail-soft
 # (|| true) porque uma falha aqui não justifica abortar — a run em si
 # foi bem-sucedida e este insert é só metadata.
-FAILED_JSON=$(printf '%s\n' "${FAILED_SPIDERS[@]}" | jq -R . | jq -s -c . 2>/dev/null || echo '[]')
+# Bash-native JSON array construction (host não tem jq instalado).
+if [ "${#FAILED_SPIDERS[@]}" -eq 0 ]; then
+    FAILED_JSON='[]'
+else
+    FAILED_JSON='['
+    for _s in "${FAILED_SPIDERS[@]}"; do
+        FAILED_JSON+="\"$_s\","
+    done
+    FAILED_JSON="${FAILED_JSON%,}]"
+fi
 docker compose -f docker-compose.prod.yml exec -T db psql -U postgres -d togga -c \
   "INSERT INTO admin_audit_log (admin_id, acao, detalhes) VALUES (NULL, 'system_delta_update', '{
       \"duracao_seg\": $ELAPSED,
