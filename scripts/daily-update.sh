@@ -30,17 +30,39 @@ trap '_rc=$?; [ -n "$HC_URL" ] && curl -fsS -m 10 --retry 3 -o /dev/null "$HC_UR
 
 cd /opt/togga
 
-# Pre-flight: DGSI alcançável? Se não, sair limpo em vez de gastar
-# ~4min por spider em retries silenciosos (11 spiders × 4min = 44min).
-# Observado em 2026-05-11: DGSI esteve down 03:29–07:14 UTC; delta
-# das 06:30 demorou 44min e disparou healthcheck por exceder grace.
-PROBE_URL="https://www.dgsi.pt/"
-if ! curl -fsS -m 15 -o /dev/null "$PROBE_URL"; then
-    log "=== $(date) DGSI inacessível ($PROBE_URL) — delta skipped ==="
+# Pre-flight: probe ambos os servidores fonte. Sem isto, spiders gastam
+# ~4min cada em retries silenciosos quando o server está down.
+# Observado em 2026-05-11: DGSI esteve down 03:29–07:14 UTC; delta das
+# 06:30 demorou 44min e disparou healthcheck por exceder grace.
+#
+# Tolerância parcial: se UM dos dois server falhar, ainda corremos os
+# spiders do outro. Só skip clean se ambos down.
+DGSI_URL="https://www.dgsi.pt/"
+TC_URL="https://www.tribunalconstitucional.pt/"
+DGSI_UP=1
+TC_UP=1
+if ! curl -fsS -m 15 -o /dev/null "$DGSI_URL"; then
+    log "$(date) WARNING: DGSI inacessível ($DGSI_URL)"
+    DGSI_UP=0
+fi
+if ! curl -fsS -m 15 -o /dev/null "$TC_URL"; then
+    log "$(date) WARNING: tribunalconstitucional.pt inacessível ($TC_URL)"
+    TC_UP=0
+fi
+if [ "$DGSI_UP" -eq 0 ] && [ "$TC_UP" -eq 0 ]; then
+    log "=== $(date) Ambos os servers fonte inacessíveis — delta skipped ==="
     exit 0
 fi
 
-SPIDERS=(stj sta tc tcon trl trp trc trg tre tcas tcan)
+# Build SPIDERS dinamicamente com base nos servers up.
+SPIDERS=()
+if [ "$DGSI_UP" -eq 1 ]; then
+    SPIDERS+=(stj sta tc tcon trl trp trc trg tre tcas tcan)
+fi
+if [ "$TC_UP" -eq 1 ]; then
+    SPIDERS+=(tc_official)
+fi
+log "=== $(date) Spiders a correr: ${SPIDERS[*]} (DGSI_UP=$DGSI_UP TC_UP=$TC_UP) ==="
 DELTA_PAGES="${DELTA_PAGES:-3}"
 START=$(date +%s)
 
