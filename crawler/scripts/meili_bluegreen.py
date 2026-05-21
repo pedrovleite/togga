@@ -39,6 +39,7 @@ from index_meilisearch import (  # noqa: E402
     INDEX_SETTINGS,
     transform_row as build_document,
     BATCH_SIZE,
+    add_documents_with_retry,
 )
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -88,7 +89,7 @@ def populate_v2(index, conn, batch_size: int = BATCH_SIZE):
     for row in cur:
         batch.append(build_document(row))
         if len(batch) >= batch_size:
-            index.add_documents(batch)
+            add_documents_with_retry(index, batch)
             total += len(batch)
             if total % 5000 == 0:
                 logger.info("  %d docs indexed (%.0fs elapsed)",
