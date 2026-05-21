@@ -1,2 +1,4 @@
 HC_PING_URL=https://hc-ping.com/95190052-d246-4c98-ac42-1bcf8d44a44d
-30 4 * * * root /opt/togga/scripts/daily-update.sh >> /var/log/togga-daily.log 2>&1
+# 04:35 UTC: depois do overnight slot 00:00 terminar (4.5h timeout =
+# 04:30) com 5min de buffer. Antes do próximo overnight slot 05:00.
+35 4 * * * root /opt/togga/scripts/daily-update.sh >> /var/log/togga-daily.log 2>&1

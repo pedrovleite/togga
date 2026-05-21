@@ -8,7 +8,10 @@
 #
 # Cron sugerido (em /etc/crontab ou crontab -e do root):
 #   0 8,14,20 * * * /opt/togga/scripts/daily-update.sh >> /var/log/togga/delta.log 2>&1
-set -e
+#
+# `set -eo pipefail`: -e aborta em erro não-tratado, pipefail propaga
+# exit code de pipes (caso contrário `cmd | tee` mascara falha de cmd).
+set -eo pipefail
 
 LOG_DIR="${TOGGA_LOG_DIR:-/var/log/togga}"
 mkdir -p "$LOG_DIR"
@@ -16,12 +19,24 @@ LOG_FILE="$LOG_DIR/delta-$(date +%Y-%m-%d).log"
 
 log() { echo "$@" | tee -a "$LOG_FILE"; }
 
-# Lock simples para evitar overlap com overnight ou outro delta-run.
+# Lock simples para evitar overlap com outro delta-run.
 LOCK="/var/lock/togga-delta.lock"
 exec 9>"$LOCK"
 if ! flock -n 9; then
     log "$(date) delta-update já em execução (lock $LOCK) — saindo."
     exit 0
+fi
+
+# FR-B5: gate vs overnight em curso. Daily-update e overnight competem
+# pela mesma crawler pool (mesmo profile docker-compose). Race produz
+# items perdidos por scheduler thrash e lock contention no DB.
+# Override em emergência via DAILY_UPDATE_FORCE=1.
+if [ "${DAILY_UPDATE_FORCE:-0}" != "1" ]; then
+    OVERNIGHT=$(docker ps --filter "name=togga-overnight-" --format '{{.Names}}' 2>/dev/null | head -1)
+    if [ -n "$OVERNIGHT" ]; then
+        log "$(date) skipped: overnight em curso ($OVERNIGHT) — daily aguarda próximo slot"
+        exit 0
+    fi
 fi
 
 HC_URL="${HC_PING_URL:-}"
@@ -71,18 +86,47 @@ COUNT_BEFORE=$(docker compose -f docker-compose.prod.yml exec -T db psql -U post
 log "=== mode: daily-update (top of index only, delta_pages=$DELTA_PAGES) ==="
 log "=== $(date) Delta update (delta_pages=$DELTA_PAGES, db: $COUNT_BEFORE) | log: $LOG_FILE ==="
 
+# FR-B1+B2: timeout per spider + retry 1× em falha.
+# `timeout 30m` mata o spider (e o docker compose run) se exceder 30min.
+# Retry: se primeira tentativa falha (timeout OU exit code != 0),
+# tentamos 1× mais. Isto cobre transientes 503 do DGSI e timeouts
+# durante peak hours.
+SPIDER_TIMEOUT="${SPIDER_TIMEOUT:-30m}"
+FAILED_SPIDERS=()
 for s in "${SPIDERS[@]}"; do
-  log "--- $(date) $s (delta_pages=$DELTA_PAGES) ---"
-  docker compose -f docker-compose.prod.yml --profile crawl run --rm crawler \
-    scrapy crawl "$s" -a "delta_pages=$DELTA_PAGES" \
-    2>&1 | tee -a "$LOG_FILE" | grep -E 'item_scraped_count|finish_reason|Failed to process|Traceback' || true
+  attempt=1
+  while [ $attempt -le 2 ]; do
+    log "--- $(date) $s (delta_pages=$DELTA_PAGES, attempt=$attempt/2) ---"
+    if timeout "$SPIDER_TIMEOUT" docker compose -f docker-compose.prod.yml --profile crawl run --rm crawler \
+        scrapy crawl "$s" -a "delta_pages=$DELTA_PAGES" \
+        2>&1 | tee -a "$LOG_FILE" | grep -E 'item_scraped_count|finish_reason|Failed to process|Traceback'; then
+      break  # Sucesso
+    fi
+    rc=${PIPESTATUS[0]}
+    if [ "$rc" -eq 124 ]; then
+        log "--- $(date) $s timeout após $SPIDER_TIMEOUT (attempt=$attempt) ---"
+    else
+        log "--- $(date) $s failed rc=$rc (attempt=$attempt) ---"
+    fi
+    attempt=$((attempt + 1))
+    if [ $attempt -gt 2 ]; then
+        FAILED_SPIDERS+=("$s")
+    fi
+  done
 done
+if [ "${#FAILED_SPIDERS[@]}" -gt 0 ]; then
+    log "=== $(date) $((${#FAILED_SPIDERS[@]}))/${#SPIDERS[@]} spider(s) FAILED após retry: ${FAILED_SPIDERS[*]} ==="
+fi
 
 log "=== $(date) Re-indexing Meilisearch (incremental) ==="
+# FR-B4: fail-loud no Meili re-index. Não usar `|| true` — falhas em
+# Meili significam search degradada e merecem alerta.
 docker compose -f docker-compose.prod.yml --profile crawl run --rm crawler \
-  python -m scripts.index_meilisearch 2>&1 | tee -a "$LOG_FILE" | tail -10 || true
+  python -m scripts.index_meilisearch 2>&1 | tee -a "$LOG_FILE" | tail -10
 
 ELAPSED=$(( $(date +%s) - START ))
+# FR-B4: fail-loud no DB count. Sem `|| true` — falha aqui significa
+# DB problem e devíamos saber.
 COUNT_AFTER=$(docker compose -f docker-compose.prod.yml exec -T db psql -U postgres -d togga -t -A -c "SELECT COUNT(*) FROM acordaos;" | tr -d '[:space:]')
 NOVOS=$(( COUNT_AFTER - COUNT_BEFORE ))
 log "=== $(date) DONE — total ${ELAPSED}s ($((ELAPSED/60)) min), +${NOVOS} novos ==="
