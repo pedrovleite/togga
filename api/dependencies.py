@@ -32,7 +32,8 @@ async def get_current_user(
     row = await pool.fetchrow(
         """
         SELECT u.id, u.email, u.nome, u.plano, u.plano_ativo_ate,
-               u.stripe_customer_id, u.is_admin, u.criado_em
+               u.stripe_customer_id, u.is_admin, u.criado_em,
+               u.digest_hora
         FROM sessoes s
         JOIN utilizadores u ON u.id = s.utilizador_id
         WHERE s.token = $1

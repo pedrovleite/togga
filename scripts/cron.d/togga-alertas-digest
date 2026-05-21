@@ -1,0 +1,16 @@
+# /etc/cron.d/togga-alertas-digest
+#
+# Hourly: corre o worker que envia digest dos alertas Pro. Cada hora
+# o worker processa apenas users cujo digest_hora (Europe/Lisbon)
+# corresponde à hora actual + não receberam digest hoje.
+#
+# Setup HC URL em /etc/environment (ALERTAS_HC_URL=...) para pings.
+#
+# Instalação:
+#   sudo cp scripts/cron.d/togga-alertas-digest /etc/cron.d/
+#   sudo chmod 644 /etc/cron.d/togga-alertas-digest
+
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+0 * * * * root /opt/togga/scripts/run-alertas-digest.sh >> /var/log/togga-alertas.log 2>&1

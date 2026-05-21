@@ -27,6 +27,13 @@ class UserResponse(BaseModel):
     plano: str
     plano_ativo_ate: date | datetime | None = None
     is_admin: bool = False
+    digest_hora: int = 8
+
+
+class DigestHoraUpdate(BaseModel):
+    """PATCH body for updating user's daily digest hour."""
+
+    digest_hora: int  # 0-23 Europe/Lisbon
 
 
 class UserProfile(BaseModel):
