@@ -48,7 +48,7 @@ def get_meili_ids(client, index_name: str, batch: int = 10000) -> set[int]:
         if not results:
             break
         for d in results:
-            ids.add(int(d["id"]))
+            ids.add(int(d.id))
         offset += batch
         logger.info("  fetched %d IDs from %s", len(ids), index_name)
         if len(results) < batch:
