@@ -167,17 +167,32 @@ if [ "${#FAILED_SPIDERS[@]}" -gt 0 ]; then
     log "=== $(date) $((${#FAILED_SPIDERS[@]}))/${#SPIDERS[@]} spider(s) FAILED após retry: ${FAILED_SPIDERS[*]} ==="
 fi
 
-log "=== $(date) Re-indexing Meilisearch (incremental) ==="
-# FR-B4: fail-loud no Meili re-index. Não usar `|| true` — falhas em
-# Meili significam search degradada e merecem alerta.
-docker compose -f docker-compose.prod.yml --profile crawl run --rm crawler \
-  python -m scripts.index_meilisearch 2>&1 | tee -a "$LOG_FILE" | tail -10
-
-ELAPSED=$(( $(date +%s) - START ))
 # FR-B4: fail-loud no DB count. Sem `|| true` — falha aqui significa
 # DB problem e devíamos saber.
 COUNT_AFTER=$(docker compose -f docker-compose.prod.yml exec -T db psql -U postgres -d togga -t -A -c "SELECT COUNT(*) FROM acordaos;" | tr -d '[:space:]')
 NOVOS=$(( COUNT_AFTER - COUNT_BEFORE ))
+
+# FR-F1: skip Meili reindex se 0 acórdãos novos (poupa ~5min em runs
+# sem-changes, e.g. madrugada de domingo).
+# FR-F2: lock exclusivo para coordenar com overnight Meili sync (ambos
+# escrevem ao mesmo index).
+if [ "$NOVOS" -gt 0 ]; then
+    log "=== $(date) Re-indexing Meilisearch (incremental, +$NOVOS) ==="
+    MEILI_LOCK="/var/lock/togga-meili-reindex.lock"
+    (
+        exec 8>"$MEILI_LOCK"
+        if ! flock -w 600 8; then
+            log "WARNING: Meili lock acquisition timeout (600s) — skip reindex"
+            exit 0
+        fi
+        docker compose -f docker-compose.prod.yml --profile crawl run --rm crawler \
+            python -m scripts.index_meilisearch 2>&1 | tee -a "$LOG_FILE" | tail -10
+    )
+else
+    log "=== $(date) Skipping Meili reindex (0 acórdãos novos) ==="
+fi
+
+ELAPSED=$(( $(date +%s) - START ))
 
 # FR-D2: aggregate stats TSV file. Header + per-spider rows.
 {
