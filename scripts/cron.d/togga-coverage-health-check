@@ -1,0 +1,18 @@
+# /etc/cron.d/togga-coverage-health-check
+#
+# Monitor horário: coverage drop >2pp ou overnight log >100 errors.
+# Substitui FR-B2/B3 do PRD coverage-gap arquivado.
+#
+# Instalação:
+#   sudo cp scripts/cron.d/togga-coverage-health-check /etc/cron.d/
+#   sudo chmod 644 /etc/cron.d/togga-coverage-health-check
+#
+# Set COVERAGE_HC_URL no /etc/environment para activar healthchecks.io
+# ping.
+
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# Cada hora, 5 min depois do multi-acordao-ratio-check para não competir
+# pelo db lock.
+5 * * * * root /opt/togga/scripts/coverage-health-check.sh > /var/log/togga-coverage-health.log 2>&1

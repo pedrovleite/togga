@@ -5,8 +5,13 @@
 **Versão:** 1.0
 **Data:** 2026-05-14
 **Autor:** Pedro (Product Owner) — gerado via phoenix-create-prd
-**Estado:** Draft
+**Estado:** ✅ COMPLETE (arquivado 2026-05-21)
 **Origem:** `/Users/pedrovleite/.claude/plans/soft-jingling-stonebraker.md` (relatório de auditoria)
+
+> **Resolução**: 4 fases shippadas (PRs #43-#47 + commits early May).
+> TCAN truncation + SAVEPOINT per-item, TC oficial spider, CSP headers,
+> dependabot, healthchecks ping, server_tokens off, backup chmod 600.
+> Crawler error rate reduced; CI gates established.
 
 ---
 

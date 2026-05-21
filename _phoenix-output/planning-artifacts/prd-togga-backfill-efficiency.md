@@ -9,8 +9,13 @@
 **Versão:** 1.0
 **Data:** 2026-05-15
 **Autor:** Pedro (Product Owner) — Phoenix workflow
-**Estado:** Draft
+**Estado:** ✅ COMPLETE (arquivado 2026-05-21)
 **Origem:** auditoria de ritmo 2026-05-15. Ver `prd-togga-backfill-acceleration.md` (Phase 1) que entregou capacidade mas não eficiência sustentada.
+
+> **Resolução**: Stories 1.0-5.5 todas merged (PRs #78-#99, 15-16/05).
+> delta-only, FOCUS dinâmico, TC backfill 1999-2025, ETA admin,
+> latência p95 publicação→DB, watchdog rescan, % útil per spider
+> shippados. Sustained rate ≥25k/24h validado em prod.
 
 ---
 
