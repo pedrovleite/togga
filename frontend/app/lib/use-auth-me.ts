@@ -13,6 +13,8 @@ export interface AuthMeData {
   plano: "free" | "pro";
   plano_ativo_ate: string | null;
   is_admin: boolean;
+  digest_hora?: number;
+  email_verified?: boolean;
 }
 
 /**
