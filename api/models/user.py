@@ -28,12 +28,19 @@ class UserResponse(BaseModel):
     plano_ativo_ate: date | datetime | None = None
     is_admin: bool = False
     digest_hora: int = 8
+    email_verified: bool = False
 
 
 class DigestHoraUpdate(BaseModel):
     """PATCH body for updating user's daily digest hour."""
 
     digest_hora: int  # 0-23 Europe/Lisbon
+
+
+class VerifyEmailRequest(BaseModel):
+    """POST body for /api/auth/verify-email."""
+
+    token: str
 
 
 class UserProfile(BaseModel):

@@ -5,6 +5,7 @@ import redis.asyncio as aioredis
 from fastapi import Cookie, Depends, HTTPException, Request
 
 DAILY_SEARCH_LIMIT = 3
+DAILY_SEARCH_LIMIT_UNVERIFIED = 1
 from meilisearch import Client as MeiliClient
 
 
@@ -33,7 +34,7 @@ async def get_current_user(
         """
         SELECT u.id, u.email, u.nome, u.plano, u.plano_ativo_ate,
                u.stripe_customer_id, u.is_admin, u.criado_em,
-               u.digest_hora
+               u.digest_hora, u.email_verified_em
         FROM sessoes s
         JOIN utilizadores u ON u.id = s.utilizador_id
         WHERE s.token = $1
@@ -128,13 +129,19 @@ async def check_search_rate_limit(
     if count == 1:
         await redis_client.expire(key, 86400)
 
-    if count > DAILY_SEARCH_LIMIT:
+    # FR-F2: lower limit for unverified users (force email verification
+    # to unlock full free tier). Verified free: 3/day; unverified: 1/day.
+    is_verified = user is not None and user.get("email_verified_em") is not None
+    limit = DAILY_SEARCH_LIMIT if (user is None or is_verified) else DAILY_SEARCH_LIMIT_UNVERIFIED
+
+    if count > limit:
         raise HTTPException(
             status_code=429,
             detail={
                 "message": "Limite de pesquisas diárias atingido",
-                "limite": DAILY_SEARCH_LIMIT,
+                "limite": limit,
                 "restantes": 0,
                 "upgrade_url": "/pro",
+                "verify_email": user is not None and not is_verified,
             },
         )

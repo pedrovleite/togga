@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import Link from "next/link";
+import { EmailVerificationBanner } from "./components/email-verification-banner";
 import { Footer } from "./components/footer";
 import { InternalPathTracker } from "./components/internal-path-tracker";
 import { ThemeToggle } from "./components/theme-toggle";
@@ -90,6 +91,8 @@ export default function RootLayout({
             </div>
           </div>
         </header>
+
+        <EmailVerificationBanner />
 
         <main id="main-content" className="flex-1">{children}</main>
 
