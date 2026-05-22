@@ -154,6 +154,199 @@ async def stats(
     )
 
 
+class DashboardHealth(BaseModel):
+    db_connections_active: int
+    db_connections_max: int
+    last_overnight_at: datetime | None = None
+    last_digest_at: datetime | None = None
+    watchdog_kills_24h: int
+
+
+class DashboardKPIs(BaseModel):
+    total_users: int
+    active_7d: int
+    active_7d_pct: float
+    pro_features_total: int  # sum alertas + notas + colecoes
+
+
+class DashboardFunnel(BaseModel):
+    signups_7d: int
+    signups_30d: int
+    verified_pct: float  # de todos os signups históricos
+    first_action_pct: float  # users com >=1 alerta/nota/colecção/historico
+
+
+class DashboardUserRow(BaseModel):
+    id: int
+    email: str
+    nome: str
+    plano: str
+    email_verified: bool
+    last_login_at: datetime | None = None
+    n_alertas: int
+    n_notas: int
+    n_colecoes: int
+    n_searches_7d: int
+
+
+class DashboardActivity(BaseModel):
+    at: datetime
+    kind: str  # signup | verify | alerta | nota | coleccao | digest
+    detail: str
+
+
+class DashboardResponse(BaseModel):
+    health: DashboardHealth
+    kpis: DashboardKPIs
+    funnel: DashboardFunnel
+    users: list[DashboardUserRow]
+    recent_activity: list[DashboardActivity]
+
+
+@router.get("/dashboard", response_model=DashboardResponse)
+async def admin_dashboard(
+    admin: dict = Depends(require_admin),
+    db: asyncpg.Pool = Depends(get_db),
+) -> DashboardResponse:
+    """Briefing page com health bar, KPIs, funnel, users enriquecidos e
+    actividade recente. PRD admin-dashboard v1 — focado em accionável.
+
+    Todas as queries on-demand sub-second com N=12 users. Escala bem até
+    ~N=1000 (depois considerar materialized views).
+    """
+    # --- Health ---
+    db_active = await db.fetchval(
+        "SELECT COUNT(*) FROM pg_stat_activity WHERE datname = 'togga' AND state = 'active'"
+    ) or 0
+    db_max = await db.fetchval(
+        "SELECT setting::INT FROM pg_settings WHERE name = 'max_connections'"
+    ) or 100
+
+    last_overnight = await db.fetchval(
+        "SELECT MAX(finished_at) FROM crawl_run_stats"
+    )
+
+    last_digest = await db.fetchval(
+        "SELECT MAX(criado_em) FROM admin_audit_log WHERE acao = 'alertas_digest'"
+    )
+
+    watchdog_kills = await db.fetchval(
+        "SELECT COUNT(*) FROM crawl_run_stats "
+        "WHERE finish_reason IN ('closespider_timeout', 'closespider_errorcount') "
+        "AND started_at >= NOW() - INTERVAL '24 hours'"
+    ) or 0
+
+    health = DashboardHealth(
+        db_connections_active=db_active,
+        db_connections_max=db_max,
+        last_overnight_at=last_overnight,
+        last_digest_at=last_digest,
+        watchdog_kills_24h=watchdog_kills,
+    )
+
+    # --- KPIs ---
+    total_users = await db.fetchval("SELECT COUNT(*) FROM utilizadores") or 0
+
+    active_7d = await db.fetchval(
+        "SELECT COUNT(DISTINCT user_id) FROM app.historico_pesquisas "
+        "WHERE criado_em >= NOW() - INTERVAL '7 days' AND user_id IS NOT NULL"
+    ) or 0
+
+    pro_alertas = await db.fetchval("SELECT COUNT(*) FROM app.alertas") or 0
+    pro_notas = await db.fetchval("SELECT COUNT(*) FROM app.anotacoes") or 0
+    pro_colecoes = await db.fetchval("SELECT COUNT(*) FROM app.colecoes") or 0
+    pro_features_total = pro_alertas + pro_notas + pro_colecoes
+
+    kpis = DashboardKPIs(
+        total_users=total_users,
+        active_7d=active_7d,
+        active_7d_pct=round(active_7d / total_users * 100, 1) if total_users else 0.0,
+        pro_features_total=pro_features_total,
+    )
+
+    # --- Funnel ---
+    signups_7d = await db.fetchval(
+        "SELECT COUNT(*) FROM utilizadores WHERE criado_em >= NOW() - INTERVAL '7 days'"
+    ) or 0
+    signups_30d = await db.fetchval(
+        "SELECT COUNT(*) FROM utilizadores WHERE criado_em >= NOW() - INTERVAL '30 days'"
+    ) or 0
+
+    verified_count = await db.fetchval(
+        "SELECT COUNT(*) FROM utilizadores WHERE email_verified_em IS NOT NULL"
+    ) or 0
+
+    first_action_count = await db.fetchval(
+        """
+        SELECT COUNT(DISTINCT u.id) FROM utilizadores u
+        WHERE EXISTS (SELECT 1 FROM app.alertas WHERE user_id = u.id)
+           OR EXISTS (SELECT 1 FROM app.anotacoes WHERE user_id = u.id)
+           OR EXISTS (SELECT 1 FROM app.colecoes WHERE user_id = u.id)
+           OR EXISTS (SELECT 1 FROM app.historico_pesquisas WHERE user_id = u.id)
+        """
+    ) or 0
+
+    funnel = DashboardFunnel(
+        signups_7d=signups_7d,
+        signups_30d=signups_30d,
+        verified_pct=round(verified_count / total_users * 100, 1) if total_users else 0.0,
+        first_action_pct=round(first_action_count / total_users * 100, 1) if total_users else 0.0,
+    )
+
+    # --- Users enriched ---
+    users_rows = await db.fetch(
+        """
+        SELECT
+            u.id, u.email, u.nome, u.plano,
+            (u.email_verified_em IS NOT NULL) AS email_verified,
+            (SELECT MAX(criado_em) FROM sessoes WHERE utilizador_id = u.id) AS last_login_at,
+            (SELECT COUNT(*) FROM app.alertas WHERE user_id = u.id) AS n_alertas,
+            (SELECT COUNT(*) FROM app.anotacoes WHERE user_id = u.id) AS n_notas,
+            (SELECT COUNT(*) FROM app.colecoes WHERE user_id = u.id) AS n_colecoes,
+            (SELECT COUNT(*) FROM app.historico_pesquisas
+             WHERE user_id = u.id AND criado_em >= NOW() - INTERVAL '7 days') AS n_searches_7d
+        FROM utilizadores u
+        ORDER BY u.criado_em DESC NULLS LAST
+        LIMIT 50
+        """
+    )
+    users_enriched = [DashboardUserRow(**dict(r)) for r in users_rows]
+
+    # --- Recent activity ---
+    # União simples de eventos: signups + verifies + criações alertas/notas/colecções
+    activity_rows = await db.fetch(
+        """
+        (SELECT criado_em AS at, 'signup' AS kind,
+                COALESCE(NULLIF(nome, ''), email) AS detail
+         FROM utilizadores ORDER BY criado_em DESC NULLS LAST LIMIT 5)
+        UNION ALL
+        (SELECT email_verified_em AS at, 'verify' AS kind,
+                COALESCE(NULLIF(nome, ''), email) AS detail
+         FROM utilizadores
+         WHERE email_verified_em IS NOT NULL
+         ORDER BY email_verified_em DESC LIMIT 5)
+        UNION ALL
+        (SELECT a.criado_em AS at, 'alerta' AS kind,
+                COALESCE(NULLIF(a.nome, ''), a.query) AS detail
+         FROM app.alertas a ORDER BY a.criado_em DESC LIMIT 5)
+        ORDER BY at DESC NULLS LAST
+        LIMIT 10
+        """
+    )
+    recent_activity = [
+        DashboardActivity(at=r["at"], kind=r["kind"], detail=r["detail"] or "")
+        for r in activity_rows
+    ]
+
+    return DashboardResponse(
+        health=health,
+        kpis=kpis,
+        funnel=funnel,
+        users=users_enriched,
+        recent_activity=recent_activity,
+    )
+
+
 @router.get("/users/{user_id}", response_model=AdminUserRow)
 async def get_user(
     user_id: int,
