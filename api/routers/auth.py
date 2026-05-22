@@ -368,6 +368,11 @@ def _send_welcome_email(email: str, nome: str, token: str) -> bool:
                 f"<p>Começa por pesquisar jurisprudência em "
                 f'<a href="{settings.frontend_url}">togga.pt</a>.</p>'
                 f"<p>— Togga</p>"
+                f'<p style="color:#888;font-size:11px;margin-top:24px;">'
+                f'<a href="{settings.frontend_url}/privacidade" style="color:#888;">Política de Privacidade</a>'
+                f"  ·  "
+                f'<a href="{settings.frontend_url}/termos" style="color:#888;">Termos</a>'
+                f"</p>"
             ),
         }
     )

@@ -16,6 +16,15 @@ export function Footer() {
               Pro
             </Link>
           )}
+          <Link href="/privacidade" className="hover:text-foreground">
+            Privacidade
+          </Link>
+          <Link href="/termos" className="hover:text-foreground">
+            Termos
+          </Link>
+          <Link href="/cookies" className="hover:text-foreground">
+            Cookies
+          </Link>
           <a
             href="mailto:togga.law@gmail.com?subject=Pedido%20de%20remo%C3%A7%C3%A3o"
             className="hover:text-foreground"

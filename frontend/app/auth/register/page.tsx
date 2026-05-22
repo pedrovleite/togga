@@ -13,12 +13,18 @@ export default function RegisterPage() {
   const [nome, setNome] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [acceptTerms, setAcceptTerms] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+
+    if (!acceptTerms) {
+      setError("Tem de aceitar os Termos e a Política de Privacidade para continuar");
+      return;
+    }
 
     if (password.length < 8) {
       setError("A palavra-passe deve ter pelo menos 8 caracteres");
@@ -122,9 +128,29 @@ export default function RegisterPage() {
               placeholder="Mínimo 8 caracteres"
             />
           </div>
+          <label className="flex items-start gap-2 text-sm text-neutral-700 dark:text-neutral-300">
+            <input
+              type="checkbox"
+              checked={acceptTerms}
+              onChange={(e) => setAcceptTerms(e.target.checked)}
+              className="mt-0.5"
+              required
+            />
+            <span>
+              Li e aceito os{" "}
+              <Link href="/termos" target="_blank" className="underline">
+                Termos e Condições
+              </Link>{" "}
+              e a{" "}
+              <Link href="/privacidade" target="_blank" className="underline">
+                Política de Privacidade
+              </Link>
+              .
+            </span>
+          </label>
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || !acceptTerms}
             className="w-full rounded-lg bg-neutral-900 py-2.5 text-sm font-medium text-white transition hover:bg-neutral-700 disabled:opacity-50 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
           >
             {loading ? "A criar..." : "Criar conta"}
