@@ -16,26 +16,6 @@ export default function RegisterPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  if (config?.beta_mode) {
-    return (
-      <div className="flex flex-1 items-center justify-center px-4 py-16">
-        <div className="w-full max-w-sm text-center">
-          <h1 className="text-2xl font-bold">Beta privado</h1>
-          <p className="mt-3 text-sm text-neutral-500">
-            O Togga está em fase de testes fechada. O registo público está
-            temporariamente indisponível.
-          </p>
-          <Link
-            href="/auth/login"
-            className="mt-6 inline-block text-sm font-medium underline"
-          >
-            Já tem conta? Entrar →
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
@@ -77,6 +57,12 @@ export default function RegisterPage() {
         <p className="mt-1 text-sm text-neutral-500">
           Registe-se para aceder ao Togga
         </p>
+        {config?.beta_mode && (
+          <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+            Em fase beta — a subscrição Pro está temporariamente indisponível, mas
+            o registo free está aberto.
+          </p>
+        )}
 
         {error && (
           <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
