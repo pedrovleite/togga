@@ -53,8 +53,8 @@ interface Dashboard {
   recent_activity: Activity[];
 }
 
-function ago(iso: string | null): string {
-  if (!iso) return "—";
+function ago(iso: string | null): string | null {
+  if (!iso) return null;
   const ms = Date.now() - new Date(iso).getTime();
   const m = Math.floor(ms / 60000);
   if (m < 60) return `${m}m`;
@@ -62,6 +62,11 @@ function ago(iso: string | null): string {
   if (h < 24) return `${h}h`;
   const d = Math.floor(h / 24);
   return `${d}d`;
+}
+
+function agoLabel(iso: string | null): string {
+  const v = ago(iso);
+  return v ? `há ${v}` : "—";
 }
 
 function healthColor(h: Health): "green" | "yellow" | "red" {
@@ -117,8 +122,8 @@ export function AdminDashboardOverview() {
       <div className={`rounded-lg border p-3 text-sm ${bg}`}>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
           <Indicator label="DB conn" value={`${h.db_connections_active}/${h.db_connections_max}`} />
-          <Indicator label="Overnight" value={`há ${ago(h.last_overnight_at)}`} />
-          <Indicator label="Digest" value={`há ${ago(h.last_digest_at)}`} />
+          <Indicator label="Overnight" value={agoLabel(h.last_overnight_at)} />
+          <Indicator label="Digest" value={agoLabel(h.last_digest_at)} />
           <Indicator label="Watchdog 24h" value={String(h.watchdog_kills_24h)} />
           <Indicator label="Estado" value={overall.toUpperCase()} />
         </div>
@@ -171,7 +176,12 @@ export function AdminDashboardOverview() {
             <tbody>
               {data.users.map((u) => (
                 <tr key={u.id} className="border-b border-neutral-100 last:border-0 dark:border-neutral-900">
-                  <td className="px-3 py-2"><span className="font-medium">{u.nome || "—"}</span> <span className="text-xs text-neutral-500">{u.email}</span></td>
+                  <td className="px-3 py-2">
+                    <div className="flex flex-col">
+                      <span className="font-medium truncate max-w-[200px]" title={u.nome || ""}>{u.nome || "—"}</span>
+                      <span className="text-xs text-neutral-500 truncate max-w-[200px]" title={u.email}>{u.email}</span>
+                    </div>
+                  </td>
                   <td className="px-3 py-2">
                     <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
                       u.plano === "pro"
@@ -180,7 +190,7 @@ export function AdminDashboardOverview() {
                     }`}>{u.plano}</span>
                   </td>
                   <td className="px-3 py-2">{u.email_verified ? "✅" : "—"}</td>
-                  <td className="px-3 py-2 text-neutral-500">há {ago(u.last_login_at)}</td>
+                  <td className="px-3 py-2 text-neutral-500 whitespace-nowrap">{agoLabel(u.last_login_at)}</td>
                   <td className="px-3 py-2 text-right">{u.n_alertas}</td>
                   <td className="px-3 py-2 text-right">{u.n_notas}</td>
                   <td className="px-3 py-2 text-right">{u.n_colecoes}</td>
@@ -210,7 +220,7 @@ export function AdminDashboardOverview() {
                 </span>{" "}
                 <span className="text-neutral-700 dark:text-neutral-300">{a.detail}</span>
               </span>
-              <span className="text-xs text-neutral-500">há {ago(a.at)}</span>
+              <span className="text-xs text-neutral-500 whitespace-nowrap">{agoLabel(a.at)}</span>
             </li>
           ))}
         </ul>
