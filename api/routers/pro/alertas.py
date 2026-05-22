@@ -48,6 +48,14 @@ async def create_alerta(
     user: dict = Depends(require_pro),
     db=Depends(get_db),
 ) -> AlertaOut:
+    # FR-F1: soft gate — Pro user precisa verificar email antes de criar
+    # alertas. Email digest depende de email válido + DKIM signing.
+    if user.get("email_verified_em") is None:
+        raise HTTPException(
+            status_code=403,
+            detail="Verifica o teu email antes de criar alertas",
+        )
+
     count = await db.fetchval(
         "SELECT COUNT(*) FROM app.alertas WHERE user_id = $1 AND ativo = true",
         user["id"],
