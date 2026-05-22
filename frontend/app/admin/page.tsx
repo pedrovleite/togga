@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ConfirmModal } from "../components/confirm-modal";
+import { AdminDashboardOverview } from "./dashboard-overview";
 import { UserFormModal, type UserFormValues } from "./user-form-modal";
 
 const API_URL = "/api";
@@ -199,6 +200,10 @@ export default function AdminPage() {
         </div>
       </div>
 
+      <div className="mt-6">
+        <AdminDashboardOverview />
+      </div>
+
       {stats && (
         <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Kpi label="Utilizadores" value={stats.total_users} />
@@ -207,6 +212,8 @@ export default function AdminPage() {
           <Kpi label="MRR estimado" value={`€${stats.mrr_estimado_eur.toFixed(2)}`} />
         </div>
       )}
+
+      <h2 className="mt-8 text-lg font-semibold">Gestão de utilizadores</h2>
 
       <div className="mt-6">
         <input
