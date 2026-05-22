@@ -74,6 +74,12 @@ async def register(
         expiry,
     )
 
+    # Update ultimo_login_em — sobrevive a logout (que apaga session).
+    await db.execute(
+        "UPDATE utilizadores SET ultimo_login_em = NOW() WHERE id = $1",
+        row["id"],
+    )
+
     response.set_cookie(
         key="session_token",
         value=token,
@@ -129,6 +135,12 @@ async def login(
         row["id"],
         token,
         expiry,
+    )
+
+    # Update ultimo_login_em — sobrevive a logout (que apaga session).
+    await db.execute(
+        "UPDATE utilizadores SET ultimo_login_em = NOW() WHERE id = $1",
+        row["id"],
     )
 
     response.set_cookie(

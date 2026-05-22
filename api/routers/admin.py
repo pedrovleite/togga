@@ -299,7 +299,7 @@ async def admin_dashboard(
         SELECT
             u.id, u.email, u.nome, u.plano,
             (u.email_verified_em IS NOT NULL) AS email_verified,
-            (SELECT MAX(criado_em) FROM sessoes WHERE utilizador_id = u.id) AS last_login_at,
+            u.ultimo_login_em AS last_login_at,
             (SELECT COUNT(*) FROM app.alertas WHERE user_id = u.id) AS n_alertas,
             (SELECT COUNT(*) FROM app.anotacoes WHERE user_id = u.id) AS n_notas,
             (SELECT COUNT(*) FROM app.colecoes WHERE user_id = u.id) AS n_colecoes,
