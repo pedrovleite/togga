@@ -49,6 +49,15 @@ async def register(
         hashed,
     )
 
+    # FR-D: send welcome+verify email. Errors aqui são logged mas não
+    # bloqueiam o registo (user pode pedir re-send via UI banner).
+    try:
+        verify_token = await _create_verification_token(db, row["id"])
+        _send_welcome_email(row["email"], row["nome"], verify_token)
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).exception("Welcome email failed: %s", e)
+
     # Create session
     token = secrets.token_urlsafe(48)
     expiry = datetime.utcnow() + timedelta(days=settings.session_expiry_days)
