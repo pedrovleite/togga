@@ -50,36 +50,38 @@ export default function PrivacidadePage() {
       </ul>
 
       <h2 className="mt-8 text-xl font-semibold">3. Para que finalidades e com que base legal</h2>
-      <table className="mt-2 w-full border-collapse text-sm">
-        <thead>
-          <tr className="border-b border-neutral-200 dark:border-neutral-800">
-            <th className="py-2 text-left">Finalidade</th>
-            <th className="py-2 text-left">Base legal (RGPD art. 6)</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr className="border-b border-neutral-100 dark:border-neutral-900">
-            <td className="py-2 pr-3">Prestação do serviço (conta, pesquisa, leitura)</td>
-            <td className="py-2">Execução de contrato (al. b)</td>
-          </tr>
-          <tr className="border-b border-neutral-100 dark:border-neutral-900">
-            <td className="py-2 pr-3">Faturação e gestão de subscrições Pro</td>
-            <td className="py-2">Execução de contrato + Obrigação legal (al. b, c)</td>
-          </tr>
-          <tr className="border-b border-neutral-100 dark:border-neutral-900">
-            <td className="py-2 pr-3">Envio de emails transacionais (registo, password reset, alertas)</td>
-            <td className="py-2">Execução de contrato (al. b)</td>
-          </tr>
-          <tr className="border-b border-neutral-100 dark:border-neutral-900">
-            <td className="py-2 pr-3">Segurança, prevenção de fraude e logs</td>
-            <td className="py-2">Interesse legítimo (al. f)</td>
-          </tr>
-          <tr>
-            <td className="py-2 pr-3">Cumprimento de obrigações legais (e.g. fiscais)</td>
-            <td className="py-2">Obrigação legal (al. c)</td>
-          </tr>
-        </tbody>
-      </table>
+      <div className="mt-2 overflow-x-auto">
+        <table className="w-full min-w-[520px] border-collapse text-sm">
+          <thead>
+            <tr className="border-b border-neutral-200 dark:border-neutral-800">
+              <th className="py-2 pr-3 text-left">Finalidade</th>
+              <th className="py-2 text-left">Base legal (RGPD art. 6)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="border-b border-neutral-100 dark:border-neutral-900">
+              <td className="py-2 pr-3">Prestação do serviço (conta, pesquisa, leitura)</td>
+              <td className="py-2">Execução de contrato (al. b)</td>
+            </tr>
+            <tr className="border-b border-neutral-100 dark:border-neutral-900">
+              <td className="py-2 pr-3">Faturação e gestão de subscrições Pro</td>
+              <td className="py-2">Execução de contrato + Obrigação legal (al. b, c)</td>
+            </tr>
+            <tr className="border-b border-neutral-100 dark:border-neutral-900">
+              <td className="py-2 pr-3">Envio de emails transacionais (registo, password reset, alertas)</td>
+              <td className="py-2">Execução de contrato (al. b)</td>
+            </tr>
+            <tr className="border-b border-neutral-100 dark:border-neutral-900">
+              <td className="py-2 pr-3">Segurança, prevenção de fraude e logs</td>
+              <td className="py-2">Interesse legítimo (al. f)</td>
+            </tr>
+            <tr>
+              <td className="py-2 pr-3">Cumprimento de obrigações legais (e.g. fiscais)</td>
+              <td className="py-2">Obrigação legal (al. c)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
       <h2 className="mt-8 text-xl font-semibold">4. Com quem partilhamos os dados</h2>
       <p className="mt-2">

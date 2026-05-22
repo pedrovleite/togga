@@ -27,24 +27,26 @@ export default function CookiesPage() {
         de 18 de agosto.
       </p>
 
-      <table className="mt-4 w-full border-collapse text-sm">
-        <thead>
-          <tr className="border-b border-neutral-200 dark:border-neutral-800">
-            <th className="py-2 text-left">Nome</th>
-            <th className="py-2 text-left">Finalidade</th>
-            <th className="py-2 text-left">Duração</th>
-            <th className="py-2 text-left">Tipo</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr className="border-b border-neutral-100 dark:border-neutral-900">
-            <td className="py-2 pr-3"><code>session_token</code></td>
-            <td className="py-2 pr-3">Autenticação — mantém a sessão iniciada após login</td>
-            <td className="py-2 pr-3">30 dias</td>
-            <td className="py-2">Essencial</td>
-          </tr>
-        </tbody>
-      </table>
+      <div className="mt-4 overflow-x-auto">
+        <table className="w-full min-w-[520px] border-collapse text-sm">
+          <thead>
+            <tr className="border-b border-neutral-200 dark:border-neutral-800">
+              <th className="py-2 pr-3 text-left">Nome</th>
+              <th className="py-2 pr-3 text-left">Finalidade</th>
+              <th className="py-2 pr-3 text-left">Duração</th>
+              <th className="py-2 text-left">Tipo</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="border-b border-neutral-100 dark:border-neutral-900">
+              <td className="py-2 pr-3"><code>session_token</code></td>
+              <td className="py-2 pr-3">Autenticação — mantém a sessão iniciada após login</td>
+              <td className="py-2 pr-3 whitespace-nowrap">30 dias</td>
+              <td className="py-2">Essencial</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
       <h2 className="mt-8 text-xl font-semibold">3. LocalStorage (não é cookie)</h2>
       <p className="mt-2">
