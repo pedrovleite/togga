@@ -19,8 +19,12 @@ export async function api<T>(path: string, options?: RequestInit): Promise<T> {
  * Use in server components that need authenticated context.
  */
 export class RateLimitError extends Error {
-  constructor() {
+  limite: number;
+  verifyEmail: boolean;
+  constructor(limite = 3, verifyEmail = false) {
     super("rate_limit");
+    this.limite = limite;
+    this.verifyEmail = verifyEmail;
   }
 }
 
@@ -30,7 +34,17 @@ export async function apiWithCookies<T>(path: string, cookieHeader: string): Pro
     headers: { Cookie: cookieHeader },
   });
   if (res.status === 429) {
-    throw new RateLimitError();
+    let limite = 3;
+    let verifyEmail = false;
+    try {
+      const body = await res.json();
+      // FastAPI: detail pode ser string ou dict (rate-limit dependency mete dict)
+      if (body?.detail && typeof body.detail === "object") {
+        if (typeof body.detail.limite === "number") limite = body.detail.limite;
+        if (typeof body.detail.verify_email === "boolean") verifyEmail = body.detail.verify_email;
+      }
+    } catch { /* keep defaults */ }
+    throw new RateLimitError(limite, verifyEmail);
   }
   if (!res.ok) {
     throw new Error(`API error: ${res.status} ${res.statusText}`);
