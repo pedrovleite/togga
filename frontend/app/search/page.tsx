@@ -37,6 +37,8 @@ export default async function SearchPage({
 
   let data: SearchResponse | null = null;
   let rateLimited = false;
+  let rateLimite = 3;
+  let rateVerifyEmail = false;
   try {
     const cookieStore = await cookies();
     const cookieHeader = cookieStore.toString();
@@ -52,6 +54,8 @@ export default async function SearchPage({
   } catch (e) {
     if (e instanceof RateLimitError) {
       rateLimited = true;
+      rateLimite = e.limite;
+      rateVerifyEmail = e.verifyEmail;
     }
   }
 
@@ -64,11 +68,22 @@ export default async function SearchPage({
       {rateLimited && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-6 text-center dark:border-amber-800 dark:bg-amber-950">
           <p className="font-medium text-amber-800 dark:text-amber-200">
-            Atingiu o limite de 3 pesquisas diárias
+            Atingiu o limite de {rateLimite} pesquisa{rateLimite === 1 ? "" : "s"} diária{rateLimite === 1 ? "" : "s"}
           </p>
-          <p className="mt-2 text-sm text-amber-700 dark:text-amber-300">
-            O limite renova à meia-noite. Para pesquisas ilimitadas, subscreva o plano Pro.
-          </p>
+          {rateVerifyEmail ? (
+            <>
+              <p className="mt-2 text-sm text-amber-700 dark:text-amber-300">
+                Verifica o teu email para subir o limite para 3 pesquisas/dia. Ou subscreve Pro para pesquisas ilimitadas.
+              </p>
+              <p className="mt-3 text-sm text-amber-700 dark:text-amber-300">
+                Verifica o email enviado para a tua conta — clica no link &quot;Verificar email&quot;.
+              </p>
+            </>
+          ) : (
+            <p className="mt-2 text-sm text-amber-700 dark:text-amber-300">
+              O limite renova à meia-noite. Para pesquisas ilimitadas, subscreva o plano Pro.
+            </p>
+          )}
           <Link
             href="/pro"
             className="mt-4 inline-block rounded-lg bg-amber-600 px-6 py-2 text-sm font-medium text-white transition hover:bg-amber-500"
