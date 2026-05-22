@@ -110,15 +110,18 @@ export default function LoginPage() {
           </Link>
         </p>
 
-        {!config?.beta_mode && (
-          <p className="mt-4 text-center text-sm text-neutral-500">
-            Ainda não tem conta?{" "}
-            <Link
-              href="/auth/register"
-              className="font-medium text-foreground hover:underline"
-            >
-              Registar
-            </Link>
+        <p className="mt-4 text-center text-sm text-neutral-500">
+          Ainda não tem conta?{" "}
+          <Link
+            href="/auth/register"
+            className="font-medium text-foreground hover:underline"
+          >
+            Registar
+          </Link>
+        </p>
+        {config?.beta_mode && (
+          <p className="mt-1 text-center text-xs text-neutral-400">
+            Subscrição Pro indisponível durante o beta privado.
           </p>
         )}
       </div>

@@ -20,13 +20,12 @@ async def register(
     response: Response,
     db: asyncpg.Pool = Depends(get_db),
 ) -> UserResponse:
-    """Register a new user."""
-    if settings.beta_mode:
-        raise HTTPException(
-            status_code=403,
-            detail="Registo público fechado durante o beta privado",
-        )
+    """Register a new user.
 
+    Signup público está aberto mesmo em beta_mode — beta restringe apenas
+    checkout Pro (payments.py). Free tier funcional para qualquer user
+    novo.
+    """
     # Check if email already exists
     existing = await db.fetchval(
         "SELECT id FROM utilizadores WHERE email = $1",
