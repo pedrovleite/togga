@@ -96,6 +96,7 @@ def build_digest_html(user: dict, sections: list[dict], unsub_token: str, fronte
 
     unsub_url = f"{frontend_url}/alertas/unsubscribe?token={unsub_token}"
     manage_url = f"{frontend_url}/alertas"
+    privacy_url = f"{frontend_url}/privacidade"
 
     return f"""
     <div style="font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 640px; margin: 0 auto; padding: 24px; background: #fff;">
@@ -108,6 +109,8 @@ def build_digest_html(user: dict, sections: list[dict], unsub_token: str, fronte
             <a href="{manage_url}" style="color: #888; text-decoration: underline;">Gerir alertas</a>
             &nbsp;·&nbsp;
             <a href="{unsub_url}" style="color: #888; text-decoration: underline;">Cancelar inscrição</a>
+            &nbsp;·&nbsp;
+            <a href="{privacy_url}" style="color: #888; text-decoration: underline;">Privacidade</a>
         </div>
     </div>
     """
