@@ -4,6 +4,7 @@ import Link from "next/link";
 import { EmailVerificationBanner } from "./components/email-verification-banner";
 import { Footer } from "./components/footer";
 import { InternalPathTracker } from "./components/internal-path-tracker";
+import { MobileNav } from "./components/mobile-nav";
 import { ThemeToggle } from "./components/theme-toggle";
 import { UserMenu } from "./components/user-menu";
 import "./globals.css";
@@ -33,14 +34,15 @@ export default function RootLayout({
         <InternalPathTracker />
         <header className="border-b border-neutral-200 dark:border-neutral-800">
           <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4">
-            <div className="flex items-center gap-6">
+            <div className="flex items-center gap-3 sm:gap-6">
+              <MobileNav />
               <Link
                 href="/"
                 className="text-xl font-bold tracking-tight text-foreground"
               >
                 Togga
               </Link>
-              <nav className="hidden sm:flex items-center gap-4 text-sm">
+              <nav className="hidden lg:flex items-center gap-4 text-sm">
                 <Link
                   href="/search"
                   className="text-neutral-600 hover:text-foreground dark:text-neutral-400"
