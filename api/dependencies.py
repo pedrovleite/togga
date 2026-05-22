@@ -33,7 +33,7 @@ async def get_current_user(
         """
         SELECT u.id, u.email, u.nome, u.plano, u.plano_ativo_ate,
                u.stripe_customer_id, u.is_admin, u.criado_em,
-               u.digest_hora
+               u.digest_hora, u.email_verified_em
         FROM sessoes s
         JOIN utilizadores u ON u.id = s.utilizador_id
         WHERE s.token = $1

@@ -1,14 +1,15 @@
 import secrets
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import asyncpg
+import redis.asyncio as aioredis
 import resend
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, EmailStr
 
 from config import settings
-from dependencies import get_current_user, get_db, require_auth
-from models.user import DigestHoraUpdate, UserCreate, UserLogin, UserResponse
+from dependencies import get_current_user, get_db, get_redis, require_auth
+from models.user import DigestHoraUpdate, UserCreate, UserLogin, UserResponse, VerifyEmailRequest
 from services.auth_service import hash_password, verify_password
 
 router = APIRouter()
@@ -40,7 +41,8 @@ async def register(
         """
         INSERT INTO utilizadores (email, nome, password_hash, plano)
         VALUES ($1, $2, $3, 'free')
-        RETURNING id, email, nome, plano, plano_ativo_ate, is_admin, criado_em
+        RETURNING id, email, nome, plano, plano_ativo_ate, is_admin,
+                  criado_em, email_verified_em
         """,
         body.email.lower(),
         body.nome,
@@ -80,6 +82,7 @@ async def register(
         plano=row["plano"],
         plano_ativo_ate=row["plano_ativo_ate"],
         is_admin=row["is_admin"],
+        email_verified=row["email_verified_em"] is not None,
     )
 
 
@@ -92,7 +95,8 @@ async def login(
     """Login with email and password."""
     row = await db.fetchrow(
         """
-        SELECT id, email, nome, password_hash, plano, plano_ativo_ate, is_admin
+        SELECT id, email, nome, password_hash, plano, plano_ativo_ate,
+               is_admin, email_verified_em
         FROM utilizadores
         WHERE email = $1
         """,
@@ -135,6 +139,7 @@ async def login(
         plano=row["plano"],
         plano_ativo_ate=row["plano_ativo_ate"],
         is_admin=row["is_admin"],
+        email_verified=row["email_verified_em"] is not None,
     )
 
 
@@ -275,6 +280,7 @@ async def me(user: dict = Depends(require_auth)) -> UserResponse:
         plano_ativo_ate=user.get("plano_ativo_ate"),
         is_admin=user.get("is_admin", False),
         digest_hora=user.get("digest_hora", 8),
+        email_verified=user.get("email_verified_em") is not None,
     )
 
 
@@ -307,4 +313,140 @@ async def update_digest_hora(
         plano_ativo_ate=user.get("plano_ativo_ate"),
         is_admin=user.get("is_admin", False),
         digest_hora=body.digest_hora,
+        email_verified=user.get("email_verified_em") is not None,
     )
+
+
+async def _create_verification_token(db, user_id: int) -> str:
+    """Create a 24h verification token. Returns the token string."""
+    token = secrets.token_urlsafe(48)
+    expiry = datetime.utcnow() + timedelta(hours=24)
+    await db.execute(
+        """
+        INSERT INTO email_verifications (utilizador_id, token, expira_em)
+        VALUES ($1, $2, $3)
+        """,
+        user_id,
+        token,
+        expiry,
+    )
+    return token
+
+
+def _send_welcome_email(email: str, nome: str, token: str) -> bool:
+    """Send welcome+verify email. Returns True if sent."""
+    if not settings.resend_api_key:
+        return False
+    resend.api_key = settings.resend_api_key
+    verify_url = f"{settings.frontend_url}/auth/verify-email?token={token}"
+    resend.Emails.send(
+        {
+            "from": settings.email_from,
+            "to": [email],
+            "subject": "Bem-vindo à Togga",
+            "html": (
+                f"<h2>Bem-vindo à Togga, {nome}!</h2>"
+                f"<p>Obrigado por te juntares.</p>"
+                f"<p><strong>Verifica o teu email</strong> para desbloquear "
+                f"alertas e outras funcionalidades:</p>"
+                f'<p><a href="{verify_url}" style="background:#111;color:#fff;'
+                f'padding:10px 16px;text-decoration:none;border-radius:6px;">'
+                f"Verificar email</a></p>"
+                f'<p style="color:#888;font-size:12px;">Ou cola este link no '
+                f'browser: {verify_url}</p>'
+                f"<p>O link expira em 24 horas.</p>"
+                f"<hr/>"
+                f"<p>Começa por pesquisar jurisprudência em "
+                f'<a href="{settings.frontend_url}">togga.pt</a>.</p>'
+                f"<p>— Togga</p>"
+            ),
+        }
+    )
+    return True
+
+
+@router.post("/verify-email", response_model=UserResponse)
+async def verify_email(
+    body: VerifyEmailRequest,
+    db: asyncpg.Pool = Depends(get_db),
+) -> UserResponse:
+    """Verify email via token (24h validity). Idempotente — chamadas
+    múltiplas com token válido mantêm email_verified_em da primeira call."""
+    token_row = await db.fetchrow(
+        """
+        UPDATE email_verifications
+        SET usado_em = NOW()
+        WHERE token = $1
+          AND usado_em IS NULL
+          AND expira_em > NOW()
+        RETURNING utilizador_id
+        """,
+        body.token,
+    )
+    if not token_row:
+        raise HTTPException(
+            status_code=400,
+            detail="Token inválido ou expirado",
+        )
+
+    user_row = await db.fetchrow(
+        """
+        UPDATE utilizadores
+        SET email_verified_em = COALESCE(email_verified_em, NOW())
+        WHERE id = $1
+        RETURNING id, email, nome, plano, plano_ativo_ate, is_admin,
+                  digest_hora, email_verified_em
+        """,
+        token_row["utilizador_id"],
+    )
+
+    return UserResponse(
+        id=user_row["id"],
+        email=user_row["email"],
+        nome=user_row["nome"],
+        plano=user_row["plano"],
+        plano_ativo_ate=user_row["plano_ativo_ate"],
+        is_admin=user_row["is_admin"],
+        digest_hora=user_row["digest_hora"],
+        email_verified=user_row["email_verified_em"] is not None,
+    )
+
+
+@router.post("/resend-verification", status_code=200)
+async def resend_verification(
+    user: dict = Depends(require_auth),
+    db: asyncpg.Pool = Depends(get_db),
+    redis_client: aioredis.Redis = Depends(get_redis),
+) -> dict:
+    """Re-send verification email. Rate limited: 1/5min, max 5/dia.
+
+    Skip se user já está verified (idempotente, returns OK).
+    """
+    if user.get("email_verified_em") is not None:
+        return {"message": "Email já verificado"}
+
+    # Rate limit: 1 / 5min
+    minute_key = f"verify:resend:{user['id']}:5min"
+    if await redis_client.get(minute_key):
+        raise HTTPException(
+            status_code=429,
+            detail="Aguarda 5 minutos antes de pedir novo email",
+        )
+
+    # Daily cap: 5
+    today = date.today().isoformat()
+    day_key = f"verify:resend:{user['id']}:{today}"
+    day_count = await redis_client.incr(day_key)
+    if day_count == 1:
+        await redis_client.expire(day_key, 86400)
+    if day_count > 5:
+        raise HTTPException(
+            status_code=429,
+            detail="Limite diário de re-envios atingido (5)",
+        )
+    await redis_client.set(minute_key, 1, ex=300)
+
+    token = await _create_verification_token(db, user["id"])
+    _send_welcome_email(user["email"], user["nome"], token)
+
+    return {"message": "Email de verificação enviado"}
