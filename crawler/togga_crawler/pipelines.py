@@ -533,6 +533,19 @@ class PostgresPipeline:
             (acordao_id,),
         )
 
+        # Anti-deadlock: ordenar descritores deterministicamente antes do
+        # loop. Sem isto, 2 spiders paralelos com descritores partilhados
+        # (e.g. "direito penal", "processo penal" em TC items) adquirem
+        # locks PG em ordens opostas → DeadlockDetected. Sort por nome
+        # normalizado garante todos os spiders adquirem locks na mesma
+        # ordem. Observado 2026-05-23 overnight 05:00 — 7 deadlocks/min.
+        def _norm_key(entry):
+            if isinstance(entry, tuple):
+                _, n = entry
+                return n or _normalize_descritor((entry[0] or "").strip())
+            return _normalize_descritor((entry or "").strip())
+        descritores = sorted(descritores, key=_norm_key)
+
         for entry in descritores:
             # Aceita (raw, normalized) — formato actual do parser — ou
             # string (compat retro caso algum spider novo entregue
