@@ -35,7 +35,11 @@ services:
     deploy:
       resources:
         limits:
-          memory: 512M
+          # 411k acórdãos + texto_integral em RAM exige >1G. Limite
+          # anterior 512M causou OOM (exit 137) no deploy 2026-05-23
+          # com 4.8Gi available no host. Subir para 2G dá margem para
+          # ~800k docs antes de revisitar.
+          memory: 2G
 
   redis:
     image: redis:7-alpine
