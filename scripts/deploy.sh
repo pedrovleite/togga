@@ -89,6 +89,13 @@ for migration in db/migrations/*.sql; do
 done
 
 if [ "$PULLED" -eq 1 ]; then
+    # Defensive: scripts/*.sh perdem execute bit ocasionalmente em git
+    # (observado 2026-05-22 daily-update.sh + 2026-05-24 backup.sh,
+    # cron-ping.sh, init-production.sh). chmod +x aqui evita regressão
+    # silenciosa cron-by-cron.
+    log "ensuring scripts/*.sh have execute bit"
+    chmod +x scripts/*.sh 2>/dev/null || true
+
     log "rebuilding crawler image (used by cron 22h)"
     $COMPOSE --profile crawl build crawler
 
