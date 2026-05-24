@@ -31,6 +31,30 @@ HC_URL="${HC_PING_URL:-}"
 
 cd /opt/togga
 
+# Pre-flight: probe ambos servidores fonte. Sem isto, slot inteiro (4.5h)
+# é queimado em retries silenciosos quando DGSI cai (observado 11/05, 16/05,
+# 24/05). Daily-update já fazia este probe; adicionado ao overnight em
+# 2026-05-24 após perda de slot 10:00 UTC.
+#
+# Tolerância parcial: se UM dos dois server falhar, ainda corremos os
+# spiders do outro. Só skip clean se ambos down.
+DGSI_URL="https://www.dgsi.pt/"
+TC_URL="https://www.tribunalconstitucional.pt/"
+DGSI_UP=1
+TC_UP=1
+if ! curl -fsS -m 15 -o /dev/null "$DGSI_URL"; then
+    log "$(date) WARNING: DGSI inacessível ($DGSI_URL)"
+    DGSI_UP=0
+fi
+if ! curl -fsS -m 15 -o /dev/null "$TC_URL"; then
+    log "$(date) WARNING: tribunalconstitucional.pt inacessível ($TC_URL)"
+    TC_UP=0
+fi
+if [ "$DGSI_UP" -eq 0 ] && [ "$TC_UP" -eq 0 ]; then
+    log "=== $(date) Ambos os servers fonte inacessíveis — overnight skipped ==="
+    exit 0
+fi
+
 # Story 12.3: ordem dinâmica para rotação justa. Tribunais ainda em
 # backfill (full_pass NULL) primeiro, depois por staleness ascendente.
 # Override com SPIDERS_OVERRIDE="stj sta tc ..." em emergência.
@@ -69,6 +93,30 @@ else
         log "=== FOCUS: fallback estático (helper failed) — ${SPIDERS[*]} ==="
     fi
 fi
+
+# Aplicar filtro DGSI_UP / TC_UP do pre-flight probe — remove spiders
+# de servers down.
+FILTERED=()
+for s in "${SPIDERS[@]}"; do
+    if [ "$s" = "tc_official" ]; then
+        if [ "$TC_UP" -eq 1 ]; then
+            FILTERED+=("$s")
+        fi
+    else
+        # Tudo o resto é DGSI (stj, sta, tc, tcon, trl, trp, trc, trg, tre, tcas, tcan)
+        if [ "$DGSI_UP" -eq 1 ]; then
+            FILTERED+=("$s")
+        fi
+    fi
+done
+if [ "${#FILTERED[@]}" -eq 0 ]; then
+    log "=== $(date) Filter pre-flight removeu todos os spiders — overnight skipped ==="
+    exit 0
+fi
+if [ "${#FILTERED[@]}" -lt "${#SPIDERS[@]}" ]; then
+    log "=== Pre-flight filter: ${#FILTERED[@]} de ${#SPIDERS[@]} spiders correm (DGSI_UP=$DGSI_UP TC_UP=$TC_UP) ==="
+fi
+SPIDERS=("${FILTERED[@]}")
 
 # PRD backfill US-3.2: 4 spiders paralelos (vs 3). Combinado com
 # CONCURRENT_REQUESTS=2 dá ~8 req/s teóricos mas AUTOTHROTTLE recua se
