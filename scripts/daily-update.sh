@@ -159,7 +159,7 @@ run_spider() {
 export -f run_spider
 
 printf '%s\n' "${SPIDERS[@]}" \
-    | xargs -n1 -P"$PARALLEL" -I {} bash -c \
+    | xargs -P"$PARALLEL" -I {} bash -c \
         'run_spider "$@"' _ {} "$SPIDER_TIMEOUT" "$DELTA_PAGES" "$LOG_FILE" "$STATUS_DIR" \
     || true  # xargs exit non-zero se algum spider falhar; recolhemos via files
 
