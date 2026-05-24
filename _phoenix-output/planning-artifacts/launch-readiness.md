@@ -295,8 +295,13 @@ Já estão no admin dashboard (built hoje):
 
 ### O que falta operacional (não-launch)
 - Decreto-Lei 25/2025 ou novidades regulatórias (revisitar regularmente)
-- Backup off-site (actualmente backup local — ver scripts/backup.sh)
+- **Backup off-site** (actualmente só local — risco se VPS morrer):
+  - Opção recomendada: Hetzner Storage Box €4/mês 1TB
+  - Tools: rclone sync `/var/backups/togga` → storage box nightly
+  - Alternativas: AWS S3 Glacier ($0.004/GB), Backblaze B2 ($0.005/GB)
+  - **Status (2026-05-24)**: deferred por Pedro. Revisitar quando crescer (>50 users ou pré-launch público)
 - Disaster recovery plan documentado
+- Tier retention (daily 7d + weekly 4w + monthly 12m) — adia para >50 users
 
 ---
 
