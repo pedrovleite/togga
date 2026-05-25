@@ -20,6 +20,21 @@ STATE_FILE="/var/lib/togga/coverage-snapshot.tsv"
 cd "$REPO"
 mkdir -p "$(dirname "$STATE_FILE")"
 
+# Floor update: garante universe_size >= COUNT(*) actual por (tribunal,
+# source). Sem isto, daily-update + overnight inserem rows novas e
+# universe_size fica stale (audit_coverage só actualiza quando manual).
+# Sintoma: admin dashboard mostra coverage > 100% (observado 2026-05-21
+# e 2026-05-25). Idempotente sub-second com GREATEST semantics.
+$COMPOSE exec -T db psql -U postgres -d togga -c "
+INSERT INTO tribunal_source_universe (tribunal, source, universe_size, updated_at)
+SELECT tribunal, source, COUNT(*), NOW()
+FROM acordaos WHERE removed_at IS NULL
+GROUP BY tribunal, source
+ON CONFLICT (tribunal, source) DO UPDATE
+SET universe_size = GREATEST(tribunal_source_universe.universe_size, EXCLUDED.universe_size),
+    updated_at = NOW();
+" > /dev/null 2>&1 || true
+
 # Current coverage per (tribunal, source): rows / universe_size
 current=$($COMPOSE exec -T db psql -U postgres -d togga -tA -F$'\t' -c "
 WITH db AS (
