@@ -70,7 +70,10 @@ echo "$current" > "$STATE_FILE"
 TODAY=$(date -u +%Y-%m-%d)
 OVERNIGHT_LOG="/var/log/togga/overnight-${TODAY}.log"
 if [ -f "$OVERNIGHT_LOG" ]; then
-    err_count=$(grep -c "ERROR" "$OVERNIGHT_LOG" 2>/dev/null || echo 0)
+    # grep -c retorna 0 + exit 1 sem matches; `|| echo 0` duplicava o
+    # valor (0\n0). Usar grep || true + fallback explícito.
+    err_count=$(grep -c "ERROR" "$OVERNIGHT_LOG" 2>/dev/null || true)
+    err_count=${err_count:-0}
     if [ "$err_count" -gt "$ERROR_COUNT_THRESHOLD" ]; then
         violations+=("overnight log de hoje tem $err_count errors (threshold $ERROR_COUNT_THRESHOLD)")
     fi
