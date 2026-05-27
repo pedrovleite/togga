@@ -290,7 +290,7 @@ class PostgresPipeline:
                 "%s/%s: skipping — url_original já associada a outro processo",
                 item.get("tribunal"), item.get("processo"),
             )
-            return "skipped_url_collision"
+            return "skipped_url_collision", None
 
         # Compute the "DGSI didn't publish texto_integral" flag based on
         # what the parser produced for this fetch. Story 11.9.
