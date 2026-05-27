@@ -5,4 +5,4 @@ psycopg2-binary>=2.9
 unidecode>=1.4.0
 python-dateutil>=2.9.0.post0
 meilisearch>=0.41.0
-requests>=2.31
+requests>=2.34.2
