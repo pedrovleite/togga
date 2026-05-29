@@ -96,6 +96,9 @@ export interface SearchResponse {
   query: string;
   facets: SearchFacets;
   results: AcordaoSummary[];
+  // Quando user pesquisou com aspas e 0 hits, backend sugere a versão
+  // sem aspas para tentar como bag-of-words.
+  suggestion_strip_quotes?: string | null;
 }
 
 export interface AcordaoDetail {

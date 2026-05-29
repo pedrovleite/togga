@@ -72,3 +72,7 @@ class SearchResponse(BaseModel):
     query: str
     facets: SearchFacets
     results: list[AcordaoSummary]
+    # Quando user pesquisa uma phrase com aspas que devolve 0 hits
+    # (frase exacta não existe), sugerimos a versão sem aspas para a
+    # UI mostrar como botão "tentar sem aspas". Null quando não aplicável.
+    suggestion_strip_quotes: str | None = None
