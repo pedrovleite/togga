@@ -1,10 +1,24 @@
 #!/bin/bash
-# Healthcheck: coverage gap per (tribunal, source) vs 24h ago.
-# Alerta via healthchecks.io se drop > 2pp em qualquer linha OU
-# se overnight log de hoje tem > 100 errors.
+# Healthcheck operacional: detecta crawler silenciado, full_pass stale e
+# burst de erros no overnight log. Alerta via healthchecks.io.
 #
-# Substitui FR-B2/B3 do PRD coverage-gap (arquivado) com solução leve.
-# Captura cenários como o de 2026-05-21 (615 erros ingestion_lag silentes).
+# Substitui a v1 (coverage-drop vs 24h-snapshot) que tinha 2 bugs
+# load-bearing descobertos 2026-05-29:
+#   1. tribunal_source_universe.universe_size é floored a GREATEST(old,
+#      COUNT(*)), logo coverage NUNCA cai → drop-detector morto.
+#   2. OVERNIGHT_LOG procurava /var/log/togga/overnight-${TODAY}.log
+#      que deixou de existir em 14-05 (logs rolaram para
+#      /var/log/togga-overnight.log único) → check de erros morto.
+#
+# A v2 abandona coverage-based detection (frágil em tribunais multi-source
+# como TC) e usa STAGNATION:
+#   A. stale full_pass: tribunal sem `last_completed_full_pass_at`
+#      actualizado há > STALE_FULL_PASS_DAYS dias
+#   B. throughput drop: tribunal com >0 inserts/updates nos dias 8-30
+#      mas 0 nos últimos 7 dias (era POR ISTO que o digest broken passou
+#      8 dias sem detecção — daily-update sem inserts não disparava nada)
+#   C. overnight errors do dia: filtra rolling log pelo prefixo de data
+#      do dia + grep ERROR
 #
 # Run via cron `togga-coverage-health-check` cada hora.
 
@@ -13,18 +27,15 @@ set -euo pipefail
 REPO=/opt/togga
 COMPOSE="docker compose -f $REPO/docker-compose.prod.yml"
 PING_URL="${COVERAGE_HC_URL:-}"
-DROP_PP_THRESHOLD="${DROP_PP_THRESHOLD:-2.0}"
+STALE_FULL_PASS_DAYS="${STALE_FULL_PASS_DAYS:-7}"
 ERROR_COUNT_THRESHOLD="${ERROR_COUNT_THRESHOLD:-100}"
-STATE_FILE="/var/lib/togga/coverage-snapshot.tsv"
+OVERNIGHT_LOG_PATH="${OVERNIGHT_LOG_PATH:-/var/log/togga-overnight.log}"
 
 cd "$REPO"
-mkdir -p "$(dirname "$STATE_FILE")"
 
-# Floor update: garante universe_size >= COUNT(*) actual por (tribunal,
-# source). Sem isto, daily-update + overnight inserem rows novas e
-# universe_size fica stale (audit_coverage só actualiza quando manual).
-# Sintoma: admin dashboard mostra coverage > 100% (observado 2026-05-21
-# e 2026-05-25). Idempotente sub-second com GREATEST semantics.
+# Universe floor INSERT/UPDATE: mantém-se. Não é input do healthcheck
+# (v2 ignora-o), mas o admin dashboard depende disto para evitar
+# coverage > 100% (visto 2026-05-21 e 2026-05-25). Idempotente sub-second.
 $COMPOSE exec -T db psql -U postgres -d togga -c "
 INSERT INTO tribunal_source_universe (tribunal, source, universe_size, updated_at)
 SELECT tribunal, source, COUNT(*), NOW()
@@ -35,48 +46,66 @@ SET universe_size = GREATEST(tribunal_source_universe.universe_size, EXCLUDED.un
     updated_at = NOW();
 " > /dev/null 2>&1 || true
 
-# Current coverage per (tribunal, source): rows / universe_size
-current=$($COMPOSE exec -T db psql -U postgres -d togga -tA -F$'\t' -c "
-WITH db AS (
-  SELECT tribunal, source, COUNT(*) AS rows
-  FROM acordaos WHERE removed_at IS NULL
-  GROUP BY tribunal, source
-)
-SELECT d.tribunal, d.source, d.rows,
-  COALESCE(u.universe_size, 0) AS universe,
-  ROUND(d.rows * 100.0 / NULLIF(u.universe_size, 0), 2) AS pct
-FROM db d LEFT JOIN tribunal_source_universe u USING (tribunal, source)
-ORDER BY d.tribunal, d.source")
-
 violations=()
 
-# Compare vs snapshot (if exists)
-if [ -f "$STATE_FILE" ]; then
-    while IFS=$'\t' read -r tribunal source rows universe pct; do
-        [ -z "$tribunal" ] && continue
-        old=$(grep -P "^${tribunal}\t${source}\t" "$STATE_FILE" 2>/dev/null | awk -F'\t' '{print $5}')
-        [ -z "$old" ] && continue
-        # pct novo vs antigo (drop > threshold é alerta)
-        if awk "BEGIN { exit !(($old - $pct) > $DROP_PP_THRESHOLD) }"; then
-            violations+=("$tribunal/$source coverage caiu de ${old}% → ${pct}% (>${DROP_PP_THRESHOLD}pp)")
-        fi
-    done <<< "$current"
-fi
+# A. Stale full_pass
+stale=$($COMPOSE exec -T db psql -U postgres -d togga -tA -F$'\t' -c "
+SELECT tribunal,
+       ROUND(EXTRACT(EPOCH FROM (NOW() - last_completed_full_pass_at)) / 86400)::INT AS days_stale
+FROM crawl_cursor
+WHERE last_completed_full_pass_at IS NOT NULL
+  AND last_completed_full_pass_at < NOW() - INTERVAL '${STALE_FULL_PASS_DAYS} days'
+ORDER BY last_completed_full_pass_at
+")
+while IFS=$'\t' read -r tribunal days_stale; do
+    [ -z "$tribunal" ] && continue
+    violations+=("tribunal $tribunal sem full_pass há ${days_stale}d (threshold ${STALE_FULL_PASS_DAYS}d)")
+done <<< "$stale"
 
-# Save current snapshot for next run
-echo "$current" > "$STATE_FILE"
+# B. Throughput drop: tribunal com actividade nos dias 8-30 mas 0 nos
+# últimos 7d. Não usa threshold percentual — só apanha o cenário binário
+# "parou completamente", que é o que interessa para alerta.
+silent=$($COMPOSE exec -T db psql -U postgres -d togga -tA -F$'\t' -c "
+WITH recent AS (
+  SELECT tribunal, SUM(inserts_new + updates_changed) AS sum_recent
+  FROM crawl_run_stats
+  WHERE started_at > NOW() - INTERVAL '7 days'
+  GROUP BY tribunal
+),
+prior AS (
+  SELECT tribunal, SUM(inserts_new + updates_changed) AS sum_prior
+  FROM crawl_run_stats
+  WHERE started_at > NOW() - INTERVAL '30 days'
+    AND started_at <= NOW() - INTERVAL '7 days'
+  GROUP BY tribunal
+)
+SELECT p.tribunal, p.sum_prior
+FROM prior p
+LEFT JOIN recent r USING (tribunal)
+WHERE p.sum_prior > 0
+  AND COALESCE(r.sum_recent, 0) = 0
+ORDER BY p.tribunal
+")
+while IFS=$'\t' read -r tribunal sum_prior; do
+    [ -z "$tribunal" ] && continue
+    violations+=("tribunal $tribunal silencioso: 0 inserts/updates últimos 7d (vs $sum_prior nos 23d anteriores)")
+done <<< "$silent"
 
-# Check error counts in today's overnight log (last 24h)
+# C. Overnight errors do dia. Rolling log com mistura de bash stamps +
+# Python timestamps (`YYYY-MM-DD HH:MM:SS [logger] ERROR: ...`). Filtra
+# pelo prefixo Python (pretty-printed pelo logging) que é o único que
+# usa ISO date prefix.
 TODAY=$(date -u +%Y-%m-%d)
-OVERNIGHT_LOG="/var/log/togga/overnight-${TODAY}.log"
-if [ -f "$OVERNIGHT_LOG" ]; then
-    # grep -c retorna 0 + exit 1 sem matches; `|| echo 0` duplicava o
-    # valor (0\n0). Usar grep || true + fallback explícito.
-    err_count=$(grep -c "ERROR" "$OVERNIGHT_LOG" 2>/dev/null || true)
+if [ -f "$OVERNIGHT_LOG_PATH" ]; then
+    # Não usar pipefail trap: `grep "$TODAY"` com 0 matches retorna 1
+    # mesmo válido (= "log do dia ainda vazio"). Fallback explícito para 0.
+    err_count=$(grep "^$TODAY" "$OVERNIGHT_LOG_PATH" 2>/dev/null | grep -c "ERROR" || true)
     err_count=${err_count:-0}
     if [ "$err_count" -gt "$ERROR_COUNT_THRESHOLD" ]; then
-        violations+=("overnight log de hoje tem $err_count errors (threshold $ERROR_COUNT_THRESHOLD)")
+        violations+=("overnight log de $TODAY tem $err_count errors (threshold $ERROR_COUNT_THRESHOLD)")
     fi
+else
+    violations+=("OVERNIGHT_LOG_PATH não encontrado: $OVERNIGHT_LOG_PATH")
 fi
 
 if [ "${#violations[@]}" -gt 0 ]; then
@@ -84,13 +113,13 @@ if [ "${#violations[@]}" -gt 0 ]; then
     printf '  %s\n' "${violations[@]}"
     if [ -n "$PING_URL" ]; then
         curl -fsS -m 10 --retry 3 \
-            --data "Coverage health violations: ${violations[*]}" \
+            --data "Health violations: ${violations[*]}" \
             "$PING_URL/fail" || true
     fi
     exit 1
 fi
 
-echo "Coverage OK (no drops >${DROP_PP_THRESHOLD}pp; overnight errors below ${ERROR_COUNT_THRESHOLD})"
+echo "Health OK (no stale >$STALE_FULL_PASS_DAYS d, no silent tribunals 7d, overnight errors <$ERROR_COUNT_THRESHOLD)"
 if [ -n "$PING_URL" ]; then
     curl -fsS -m 10 --retry 3 "$PING_URL" || true
 fi
