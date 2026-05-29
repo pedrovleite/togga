@@ -1,10 +1,21 @@
 import hashlib
-from datetime import date
+from datetime import date, datetime, timezone
 
 import redis.asyncio as aioredis
 from meilisearch import Client as MeiliClient
 
 from models.acordao import AcordaoSummary, SearchFacets, SearchResponse
+
+
+def _date_to_epoch(d: date) -> int:
+    """Convert a date to Unix epoch seconds at 00:00 UTC.
+
+    Meili armazena `data_sessao` como integer epoch (ver
+    `crawler/scripts/index_meilisearch.py::_date_to_timestamp`). Logo
+    filtros em `data_sessao` têm de ser numéricos, não strings ISO —
+    senão Meili devolve `invalid float literal`.
+    """
+    return int(datetime(d.year, d.month, d.day, tzinfo=timezone.utc).timestamp())
 
 MEILI_INDEX = "acordaos"
 CACHE_TTL = 300  # 5 minutes
@@ -175,9 +186,9 @@ async def search_acordaos(
     if meio_processual:
         filters.append(f'meio_processual = "{meio_processual}"')
     if data_de:
-        filters.append(f'data_sessao >= "{data_de.isoformat()}"')
+        filters.append(f"data_sessao >= {_date_to_epoch(data_de)}")
     if data_ate:
-        filters.append(f'data_sessao <= "{data_ate.isoformat()}"')
+        filters.append(f"data_sessao <= {_date_to_epoch(data_ate)}")
     filter_str = " AND ".join(filters) if filters else None
 
     sort_params = SORT_MAP.get(sort)
