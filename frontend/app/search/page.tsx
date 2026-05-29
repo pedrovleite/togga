@@ -6,6 +6,7 @@ import { formatDataSessaoShort } from "../lib/format-date";
 import { SearchBar } from "../components/search-bar";
 import { DescritorBadge } from "../components/descritor-badge";
 import { Pagination } from "../components/pagination";
+import { YearRangeSlider } from "../components/year-range-slider";
 
 export default async function SearchPage({
   searchParams,
@@ -23,6 +24,9 @@ export default async function SearchPage({
         : undefined;
   const sort = typeof params.sort === "string" ? params.sort : "relevance";
   const match = typeof params.match === "string" ? params.match : "any";
+  // Year range filter via slider. Vazio = sem filtro.
+  const yearDe = typeof params.year_de === "string" ? parseInt(params.year_de) : undefined;
+  const yearAte = typeof params.year_ate === "string" ? parseInt(params.year_ate) : undefined;
 
   if (!query) {
     return (
@@ -50,6 +54,9 @@ export default async function SearchPage({
     qs.set("sort", sort);
     qs.set("match", match);
     if (tribunal) tribunal.forEach((t) => qs.append("tribunal", t));
+    // Year range → data_de/data_ate full-year ISO strings (jan 1 a dec 31).
+    if (yearDe && !Number.isNaN(yearDe)) qs.set("data_de", `${yearDe}-01-01`);
+    if (yearAte && !Number.isNaN(yearAte)) qs.set("data_ate", `${yearAte}-12-31`);
     data = await apiWithCookies<SearchResponse>(`/search?${qs.toString()}`, cookieHeader);
   } catch (e) {
     if (e instanceof RateLimitError) {
@@ -152,7 +159,10 @@ export default async function SearchPage({
 
           <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-4">
             {/* Filtros */}
-            <aside className="lg:col-span-1">
+            <aside className="lg:col-span-1 space-y-4">
+              <div className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
+                <YearRangeSlider initialFrom={yearDe} initialTo={yearAte} />
+              </div>
               <div className="rounded-lg border border-neutral-200 p-4 dark:border-neutral-800">
                 <h2 className="text-sm font-semibold text-neutral-500">
                   Tribunal
@@ -199,6 +209,14 @@ export default async function SearchPage({
                       >
                         {r.processo}
                       </Link>
+                      {r.phrase_match && (
+                        <span
+                          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:ring-emerald-900"
+                          title="A frase exacta da pesquisa aparece neste acórdão"
+                        >
+                          frase exacta
+                        </span>
+                      )}
                       {r.data_sessao && (
                         <span className="ml-auto shrink-0 text-xs text-neutral-400">
                           {formatDataSessaoShort(r.data_sessao, r.data_sessao_precisao)}

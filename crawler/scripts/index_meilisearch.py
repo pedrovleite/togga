@@ -49,11 +49,19 @@ INDEX_SETTINGS = {
     "sortableAttributes": [
         "data_sessao",
     ],
+    # rankingRules ordering (2026-05-29):
+    # `proximity` movido para posição 3, antes de `typo`. Razão: para
+    # queries jurídicas multi-palavra ("exceção de não cumprimento",
+    # "responsabilidade pré-contratual") a co-occorrência das palavras
+    # próximas é o sinal mais forte de relevância. Typo tolerance fica
+    # como tiebreaker secundário em vez de penalizar phrase matches.
+    # `sort` mantém-se em 1º (já com default sort=relevance no frontend
+    # via PR #186, mas user pode override para date/date_asc).
     "rankingRules": [
         "sort",
         "words",
-        "typo",
         "proximity",
+        "typo",
         "attribute",
         "exactness",
     ],
@@ -63,6 +71,14 @@ INDEX_SETTINGS = {
             "twoTypos": 8,
         },
     },
+    # Synonyms: siglas e abreviaturas legais.
+    #
+    # NOTA HISTÓRICA (2026-05-29): foi tentado adicionar ~80 pares
+    # AO45↔AO90 (excepção↔exceção, acção↔ação, ...). Aplicar via Meili
+    # settings API triggered reindex completo (411k docs) → OOM →
+    # crash loop. Settings reverted. Se quisermos voltar a este caminho,
+    # tem que ser via blue-green (meili_bluegreen.py pattern).
+    # Ver memory: feedback_meili_synonyms_reindex_trap.md
     "synonyms": {
         "stj": ["supremo tribunal de justiça", "supremo tribunal justiça"],
         "supremo tribunal de justiça": ["stj"],
