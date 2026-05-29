@@ -15,14 +15,35 @@ Edge cases cobertos:
 - RRF scoring matemático: rank 1 em ambas > rank 1 em só uma
 """
 
-from unittest.mock import MagicMock
+from datetime import date
 
 from services.search_service import (
     RRF_K,
+    _date_to_epoch,
     _fuse_rrf,
     _hit_to_summary,
     _should_use_fusion,
 )
+
+
+class TestDateToEpoch:
+    """Regression guard: Meili armazena data_sessao como epoch int,
+    logo o filtro tem de ser numérico não string ISO. Bug histórico:
+    `data_sessao >= \"2004-12-31\"` devolve invalid_search_filter.
+    """
+
+    def test_unix_epoch_utc_midnight(self):
+        # 2004-12-31 00:00 UTC = 1104451200
+        assert _date_to_epoch(date(2004, 12, 31)) == 1104451200
+
+    def test_corpus_min_year(self):
+        # 1932-01-01 — corpus min, must produce valid epoch
+        assert _date_to_epoch(date(1932, 1, 1)) < 0  # pré-1970 epoch é negativo
+        assert isinstance(_date_to_epoch(date(1932, 1, 1)), int)
+
+    def test_today_year(self):
+        result = _date_to_epoch(date(2026, 5, 29))
+        assert result > 1700000000  # sanidade
 
 
 class TestShouldUseFusion:
