@@ -251,13 +251,18 @@ async def search_acordaos(
         )
     else:
         # Path normal: single bag query.
+        # Quando user escreve aspas, Meili faz phrase nativa — todos os
+        # hits têm a frase exacta por construção, logo todos são
+        # phrase_match=True. Sem aspas (single-word ou sort=date), é
+        # bag normal e phrase_match=False.
+        is_user_phrase = _user_wrote_phrase(q)
         offset = (page - 1) * per_page
         params = _build_search_params(
             filter_str, sort_params, match, limit=per_page, offset=offset,
         )
         result = index.search(q, params)
         results = [
-            _hit_to_summary(h, phrase_match=False)
+            _hit_to_summary(h, phrase_match=is_user_phrase)
             for h in result.get("hits", [])
         ]
         facet_distribution = result.get("facetDistribution", {})

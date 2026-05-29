@@ -16,6 +16,9 @@ Edge cases cobertos:
 """
 
 from datetime import date
+from unittest.mock import MagicMock
+
+import pytest
 
 from services.search_service import (
     RRF_K,
@@ -23,6 +26,7 @@ from services.search_service import (
     _fuse_rrf,
     _hit_to_summary,
     _should_use_fusion,
+    search_acordaos,
 )
 
 
@@ -227,6 +231,67 @@ class TestUserWrotePhrase:
     def test_quotes_only_in_middle(self):
         from services.search_service import _user_wrote_phrase
         assert _user_wrote_phrase('foo "bar" baz') is False
+
+
+class TestSearchAcordaosPhraseMatchPropagation:
+    """Integração: quando user pesquisa com aspas (phrase nativa),
+    Meili só devolve hits que contêm a frase exacta. Logo TODOS os
+    hits do single-pass path devem ganhar phrase_match=True.
+
+    Regression: PR #193 (suggestion strip-quotes) deixou o else path
+    com phrase_match=False hardcoded — docs phrase-matched ficaram sem
+    badge. Detectado pelo Pedro 2026-05-29 (pesquisa `"exceção de não
+    cumprimento"` sem ver tag exact match).
+    """
+
+    def _mock_meili(self, hits):
+        client = MagicMock()
+        index = MagicMock()
+        index.search = MagicMock(return_value={
+            "hits": hits,
+            "estimatedTotalHits": len(hits),
+            "facetDistribution": {},
+        })
+        client.index = MagicMock(return_value=index)
+        return client
+
+    @pytest.mark.asyncio
+    async def test_user_phrase_marks_all_hits_phrase_match_true(self):
+        hits = [
+            {"id": 5215, "tribunal": "TRP", "processo": "P1"},
+            {"id": 15624, "tribunal": "TRP", "processo": "P2"},
+        ]
+        meili = self._mock_meili(hits)
+        resp = await search_acordaos(
+            meili, q='"exceção de não cumprimento"', sort="relevance",
+        )
+        assert all(r.phrase_match is True for r in resp.results)
+        assert resp.suggestion_strip_quotes is None  # tem hits, sem sugestão
+
+    @pytest.mark.asyncio
+    async def test_user_phrase_zero_hits_returns_suggestion(self):
+        meili = self._mock_meili([])
+        resp = await search_acordaos(
+            meili, q='"exceção por não cumprimento"', sort="relevance",
+        )
+        assert resp.results == []
+        assert resp.suggestion_strip_quotes == "exceção por não cumprimento"
+
+    @pytest.mark.asyncio
+    async def test_single_word_no_phrase_match(self):
+        hits = [{"id": 100, "tribunal": "STJ", "processo": "P"}]
+        meili = self._mock_meili(hits)
+        resp = await search_acordaos(meili, q="indemnização", sort="relevance")
+        assert all(r.phrase_match is False for r in resp.results)
+
+    @pytest.mark.asyncio
+    async def test_date_sort_no_phrase_match(self):
+        hits = [{"id": 100, "tribunal": "STJ", "processo": "P"}]
+        meili = self._mock_meili(hits)
+        resp = await search_acordaos(
+            meili, q="exceção de não cumprimento", sort="date",
+        )
+        assert all(r.phrase_match is False for r in resp.results)
 
 
 class TestFuseRrfRegressionGuards:
