@@ -65,6 +65,24 @@ class TestShouldUseFusion:
     def test_empty_query_skips_fusion(self):
         assert _should_use_fusion("", "relevance") is False
 
+    def test_user_phrase_with_quotes_skips_fusion(self):
+        # User já meteu phrase; Meili faz phrase nativo, não inflate
+        # com mais aspas (geraria '""..."""' mal-formada).
+        assert _should_use_fusion('"exceção por não cumprimento"', "relevance") is False
+
+    def test_user_phrase_with_extra_whitespace_skips(self):
+        assert _should_use_fusion('  "abuso de direito"  ', "relevance") is False
+
+    def test_quotes_only_in_middle_still_fusion(self):
+        # Aspas no meio da query (não wrap toda) — fusion segue normal
+        # porque user não fez phrase global.
+        assert _should_use_fusion('mixed "internal" content', "relevance") is True
+
+    def test_multiple_phrases_still_fusion(self):
+        # `"foo" AND "bar"` tem 4 aspas — não é "1 phrase global".
+        # Fusion segue normal (não é o caso óptimo mas não estraga).
+        assert _should_use_fusion('"foo" "bar"', "relevance") is True
+
 
 class TestFuseRrf:
     def _make_hit(self, doc_id: int) -> dict:
@@ -174,6 +192,41 @@ class TestHitToSummary:
         s = _hit_to_summary(hit)
         # AcordaoSummary.data_sessao é date | None; pydantic parseia a string
         assert s.data_sessao is not None
+
+
+class TestUserWrotePhrase:
+    """Detecta se o user já meteu phrase com aspas (1 par a envolver tudo)."""
+
+    def test_simple_phrase(self):
+        from services.search_service import _user_wrote_phrase
+        assert _user_wrote_phrase('"exceção por não cumprimento"') is True
+
+    def test_phrase_with_extra_whitespace(self):
+        from services.search_service import _user_wrote_phrase
+        assert _user_wrote_phrase('  "abuso de direito"  ') is True
+
+    def test_no_quotes(self):
+        from services.search_service import _user_wrote_phrase
+        assert _user_wrote_phrase("exceção de não cumprimento") is False
+
+    def test_only_one_quote(self):
+        from services.search_service import _user_wrote_phrase
+        assert _user_wrote_phrase('"abuso') is False
+        assert _user_wrote_phrase('abuso"') is False
+
+    def test_multiple_phrases_returns_false(self):
+        """`"foo" "bar"` tem 4 aspas — não é 1 phrase global."""
+        from services.search_service import _user_wrote_phrase
+        assert _user_wrote_phrase('"foo" "bar"') is False
+
+    def test_empty_string(self):
+        from services.search_service import _user_wrote_phrase
+        assert _user_wrote_phrase("") is False
+        assert _user_wrote_phrase('""') is False  # só aspas, sem conteúdo
+
+    def test_quotes_only_in_middle(self):
+        from services.search_service import _user_wrote_phrase
+        assert _user_wrote_phrase('foo "bar" baz') is False
 
 
 class TestFuseRrfRegressionGuards:

@@ -65,14 +65,30 @@ def _build_search_params(
     return params
 
 
+def _user_wrote_phrase(q: str) -> bool:
+    """User já meteu aspas a envolver toda a query? Aí Meili nativamente
+    faz phrase search; nós não devemos adicionar mais aspas (geraria
+    `""..."` mal-formada) nem fazer fusion (duplica esforço e marca
+    phrase_match incorrecto)."""
+    s = q.strip()
+    # `""` (degenerate) não é phrase legítima.
+    if len(s) < 3 or not s.startswith('"') or not s.endswith('"'):
+        return False
+    # Garante 1 par único (não `"foo" "bar"` que tem 4 aspas).
+    return s.count('"') == 2
+
+
 def _should_use_fusion(q: str, sort: str) -> bool:
     """Decide se vale a pena fazer RRF (bag + phrase) ou single-pass.
 
     Fusion only adds value quando:
     - Query tem >1 palavra (single word: bag e phrase devolvem o mesmo)
     - Sort é relevance (date sort vai ordenar por data, fusion irrelevante)
+    - User não meteu já aspas (Meili faz phrase nativo nesses casos)
     """
     if sort != "relevance":
+        return False
+    if _user_wrote_phrase(q):
         return False
     return len(q.strip().split()) > 1
 
@@ -226,7 +242,13 @@ async def search_acordaos(
         ]
         # Facets vêm do bag (universo mais amplo, representativo)
         facet_distribution = bag_result.get("facetDistribution", {})
-        total = bag_result.get("estimatedTotalHits", 0)
+        # Total: max(bag, phrase). Em casos onde bag devolve 0 (Meili
+        # interpretou query estranha) mas phrase tem hits, queremos
+        # reportar phrase. Approximação — union real exigia dedup full.
+        total = max(
+            bag_result.get("estimatedTotalHits", 0),
+            phrase_result.get("estimatedTotalHits", 0),
+        )
     else:
         # Path normal: single bag query.
         offset = (page - 1) * per_page
@@ -246,6 +268,13 @@ async def search_acordaos(
         areas=facet_distribution.get("area_tematica", {}),
     )
 
+    # Sugestão "tentar sem aspas" só faz sentido quando user pôs aspas
+    # explicitamente AND a phrase não devolveu hits — caso típico:
+    # phrase exacta não existe no corpus, sugerir bag.
+    suggestion_strip_quotes: str | None = None
+    if total == 0 and _user_wrote_phrase(q):
+        suggestion_strip_quotes = q.strip().strip('"').strip()
+
     response = SearchResponse(
         total=total,
         page=page,
@@ -253,6 +282,7 @@ async def search_acordaos(
         query=q,
         facets=facets,
         results=results,
+        suggestion_strip_quotes=suggestion_strip_quotes,
     )
 
     if redis_client and cache_key:

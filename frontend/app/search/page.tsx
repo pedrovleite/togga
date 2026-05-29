@@ -267,9 +267,29 @@ export default async function SearchPage({
               </div>
 
               {data.results.length === 0 && (
-                <p className="text-neutral-500">
-                  Nenhum resultado encontrado. Tente termos diferentes.
-                </p>
+                <>
+                  {data.suggestion_strip_quotes ? (
+                    <div className="rounded-lg border border-neutral-200 bg-neutral-50 p-4 dark:border-neutral-800 dark:bg-neutral-900">
+                      <p className="text-sm text-neutral-700 dark:text-neutral-300">
+                        Nenhum acórdão tem esta frase exacta.
+                      </p>
+                      <Link
+                        href={`/search?q=${encodeURIComponent(data.suggestion_strip_quotes)}&sort=${sort}&match=${match}${tribunal ? `&tribunal=${tribunal.join(",")}` : ""}`}
+                        className="mt-3 inline-flex items-center gap-2 rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-neutral-700 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
+                      >
+                        Tentar sem aspas
+                        <span className="text-neutral-400 dark:text-neutral-500">→</span>
+                      </Link>
+                      <p className="mt-2 text-xs text-neutral-500">
+                        Pesquisa &ldquo;{data.suggestion_strip_quotes}&rdquo; como termos soltos.
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="text-neutral-500">
+                      Nenhum resultado encontrado. Tente termos diferentes.
+                    </p>
+                  )}
+                </>
               )}
 
               <Suspense>
