@@ -74,7 +74,7 @@ def populate_v2(index, conn, batch_size: int = BATCH_SIZE):
                a.data_sessao_precisao, a.votacao,
                a.area_tematica, a.seccao, a.sumario, a.texto_integral,
                a.meio_processual, a.decisao_resumo, a.atualizado_em,
-               a.url_original,
+               a.url_original, a.criado_em,
                ARRAY(SELECT d.nome FROM acordao_descritores ad
                      JOIN descritores d ON d.id = ad.descritor_id
                      WHERE ad.acordao_id = a.id) AS descritores
