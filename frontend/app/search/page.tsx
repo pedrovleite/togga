@@ -205,24 +205,27 @@ export default async function SearchPage({
                       </span>
                       <Link
                         href={`/acordao/${r.id}`}
-                        className="text-sm font-semibold leading-snug text-foreground hover:underline"
+                        className="min-w-0 flex-1 break-words text-sm font-semibold leading-snug text-foreground hover:underline"
                       >
                         {r.processo}
                       </Link>
-                      {r.phrase_match && (
-                        <span
-                          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:ring-emerald-900"
-                          title="A frase exacta da pesquisa aparece neste acórdão"
-                        >
-                          frase exacta
-                        </span>
-                      )}
                       {r.data_sessao && (
-                        <span className="ml-auto shrink-0 text-xs text-neutral-400">
+                        <span className="shrink-0 text-xs text-neutral-400">
                           {formatDataSessaoShort(r.data_sessao, r.data_sessao_precisao)}
                         </span>
                       )}
                     </div>
+
+                    {r.phrase_match && (
+                      <div className="mt-1.5">
+                        <span
+                          className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:ring-emerald-900"
+                          title="A frase exacta da pesquisa aparece neste acórdão"
+                        >
+                          frase exacta
+                        </span>
+                      </div>
+                    )}
 
                     {r.relator && (
                       <p className="mt-1 text-xs text-neutral-500">
