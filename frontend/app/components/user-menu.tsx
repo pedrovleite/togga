@@ -61,7 +61,7 @@ export function UserMenu() {
   }
 
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-2 sm:gap-3">
       {user.is_admin && (
         <Link
           href="/admin"
@@ -70,7 +70,9 @@ export function UserMenu() {
           ADMIN
         </Link>
       )}
-      <span className="text-sm text-neutral-600 dark:text-neutral-400">
+      {/* Nome só em desktop — em mobile é redundante (o user sabe quem é)
+          e ocupa espaço que faz "Sair" cortar. */}
+      <span className="hidden text-sm text-neutral-600 sm:inline dark:text-neutral-400">
         {user.nome || user.email.split("@")[0]}
       </span>
       {user.plano === "pro" && (
