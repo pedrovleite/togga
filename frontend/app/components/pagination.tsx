@@ -28,7 +28,8 @@ export function Pagination({
 
   if (totalPages <= 1) return null;
 
-  // Show max 7 page buttons
+  // Desktop: até 7 botões de página (current ±3). Mobile: só
+  // current ±1 (3 botões) — ver className `hidden sm:inline-flex` abaixo.
   const pages: number[] = [];
   const start = Math.max(1, page - 3);
   const end = Math.min(totalPages, start + 6);
@@ -39,31 +40,39 @@ export function Pagination({
       <button
         onClick={() => goToPage(page - 1)}
         disabled={page <= 1}
-        className="rounded-md px-3 py-2 text-sm font-medium text-neutral-600 transition hover:bg-neutral-100 disabled:opacity-30 disabled:pointer-events-none dark:text-neutral-400 dark:hover:bg-neutral-800"
+        className="rounded-md px-2 py-2 text-sm font-medium text-neutral-600 transition hover:bg-neutral-100 disabled:pointer-events-none disabled:opacity-30 sm:px-3 dark:text-neutral-400 dark:hover:bg-neutral-800"
+        aria-label="Página anterior"
       >
-        Anterior
+        <span className="hidden sm:inline">Anterior</span>
+        <span className="sm:hidden" aria-hidden="true">←</span>
       </button>
 
-      {pages.map((p) => (
-        <button
-          key={p}
-          onClick={() => goToPage(p)}
-          className={`rounded-md px-3 py-2 text-sm font-medium transition ${
-            p === page
-              ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
-              : "text-neutral-600 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
-          }`}
-        >
-          {p}
-        </button>
-      ))}
+      {pages.map((p) => {
+        const isCurrent = p === page;
+        const isNear = Math.abs(p - page) <= 1;
+        return (
+          <button
+            key={p}
+            onClick={() => goToPage(p)}
+            className={`rounded-md px-3 py-2 text-sm font-medium transition ${
+              isCurrent
+                ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
+                : "text-neutral-600 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
+            } ${isNear ? "" : "hidden sm:inline-flex"}`}
+          >
+            {p}
+          </button>
+        );
+      })}
 
       <button
         onClick={() => goToPage(page + 1)}
         disabled={page >= totalPages}
-        className="rounded-md px-3 py-2 text-sm font-medium text-neutral-600 transition hover:bg-neutral-100 disabled:opacity-30 disabled:pointer-events-none dark:text-neutral-400 dark:hover:bg-neutral-800"
+        className="rounded-md px-2 py-2 text-sm font-medium text-neutral-600 transition hover:bg-neutral-100 disabled:pointer-events-none disabled:opacity-30 sm:px-3 dark:text-neutral-400 dark:hover:bg-neutral-800"
+        aria-label="Página seguinte"
       >
-        Seguinte
+        <span className="hidden sm:inline">Seguinte</span>
+        <span className="sm:hidden" aria-hidden="true">→</span>
       </button>
     </nav>
   );
