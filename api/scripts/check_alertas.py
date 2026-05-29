@@ -15,7 +15,7 @@ import asyncio
 import logging
 import os
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 
 import asyncpg
 import meilisearch
@@ -25,19 +25,62 @@ logger = logging.getLogger(__name__)
 
 MEILI_INDEX = "acordaos"
 MAX_HITS_PER_ALERTA = 10
+WELCOME_DAYS = 7
+DEFAULT_CUTOFF_DAYS = 180
 
 
-def search_alerta_hits(meili_client, alerta: dict, since_ts: int) -> list[dict]:
-    """Search Meili for new acordaos matching this alerta since `since_ts`."""
+def compute_since_ts(
+    ultimo: datetime | None, now: datetime, welcome_days: int = WELCOME_DAYS
+) -> int:
+    """Compute the `criado_em` filter threshold for a digest run.
+
+    - ultimo=None  → welcome window (now - welcome_days)
+    - ultimo>now   → clock skew; cap at now to avoid empty digest forever
+    - normal       → ultimo
+    """
+    now_ts = int(now.timestamp())
+    if ultimo is None:
+        return now_ts - welcome_days * 86400
+    ultimo_ts = int(ultimo.timestamp())
+    return min(ultimo_ts, now_ts)
+
+
+def _quote_meili_string(value: str) -> str:
+    """Escape `"` and `\\` for safe inclusion in a Meili filter literal.
+
+    Meili documented escape inside a double-quoted string is `\\"`; we also
+    escape backslash to keep the encoding round-trippable. Defense against
+    a malformed `tribunais` / `area_tematica` value reaching the filter and
+    breaking the query (or worse, altering its semantics).
+    """
+    return value.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def compute_cutoff_ts(now: datetime, cutoff_days: int) -> int:
+    """Compute the `data_sessao` minimum: exclude judicial decisions older than N days."""
+    return int(now.timestamp()) - cutoff_days * 86400
+
+
+def search_alerta_hits(meili_client, alerta: dict, since_ts: int, cutoff_ts: int) -> list[dict]:
+    """Search Meili for acordaos matching this alerta ingested since `since_ts`
+    with `data_sessao` not older than `cutoff_ts`.
+    """
     index = meili_client.index(MEILI_INDEX)
 
-    filters = [f"data_sessao >= {since_ts}"]
+    filters = [
+        f"criado_em >= {since_ts}",
+        f"data_sessao >= {cutoff_ts}",
+    ]
     if alerta.get("tribunais"):
-        tribunal_filter = " OR ".join(f'tribunal = "{t}"' for t in alerta["tribunais"])
+        tribunal_filter = " OR ".join(
+            f'tribunal = "{_quote_meili_string(t)}"' for t in alerta["tribunais"]
+        )
         filters.append(f"({tribunal_filter})")
     if alerta.get("area_tematica"):
         # Meili filter por substring match na área temática
-        filters.append(f'area_tematica = "{alerta["area_tematica"]}"')
+        filters.append(
+            f'area_tematica = "{_quote_meili_string(alerta["area_tematica"])}"'
+        )
 
     result = index.search(alerta["query"], {
         "filter": " AND ".join(filters),
@@ -116,8 +159,28 @@ def build_digest_html(user: dict, sections: list[dict], unsub_token: str, fronte
     """
 
 
-def send_digest_email(email: str, subject: str, html: str) -> bool:
-    """Send via Resend. Returns True on success, False on failure."""
+def send_digest_email(email: str, subject: str, html: str, user_id: int | None = None) -> bool:
+    """Send via Resend. Returns True on success, False on failure.
+
+    When DIGEST_DRY_RUN=1, writes HTML to /tmp/digest-dry-run-{user_id}-{ts}.html
+    and skips the Resend call. Useful to validate filter+render in prod before
+    flipping the switch.
+    """
+    if os.environ.get("DIGEST_DRY_RUN", "0") == "1":
+        ts = int(datetime.now(timezone.utc).timestamp())
+        suffix = f"{user_id}-{ts}" if user_id is not None else f"{ts}"
+        path = f"/tmp/digest-dry-run-{suffix}.html"
+        try:
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(f"<!-- to: {email} | subject: {subject} -->\n")
+                fh.write(html)
+            logger.info("DRY_RUN: would send to %s (subject=%r); html written to %s",
+                        email, subject, path)
+            return True
+        except Exception as e:
+            logger.exception("DRY_RUN: failed to write %s: %s", path, e)
+            return False
+
     resend_key = os.environ.get("RESEND_API_KEY")
     if not resend_key:
         logger.warning("RESEND_API_KEY not set — skipping email to %s", email)
@@ -143,23 +206,20 @@ def send_digest_email(email: str, subject: str, html: str) -> bool:
         return False
 
 
-async def process_user(conn, meili, user: dict, frontend_url: str) -> int:
+async def process_user(conn, meili, user: dict, frontend_url: str, cutoff_days: int) -> int:
     """Process digest for one user. Returns count of hits sent.
 
     Steps:
-    1. Determine `since_ts` (last digest ou hoje 00:00 Lisbon se NULL)
+    1. Determine `since_ts` (`criado_em` watermark) and `cutoff_ts` (`data_sessao` floor)
     2. Fetch active alertas
     3. Search Meili para cada
     4. Aggregate, send se total > 0
     5. Update ultimo_digest_em
     """
     user_id = user["id"]
-    ultimo = user["ultimo_digest_em"]
-    if ultimo:
-        since_ts = int(ultimo.timestamp())
-    else:
-        # Primeiro digest: olhar para últimas 24h
-        since_ts = int((datetime.utcnow().timestamp())) - 86400
+    now = datetime.now(timezone.utc)
+    since_ts = compute_since_ts(user["ultimo_digest_em"], now)
+    cutoff_ts = compute_cutoff_ts(now, cutoff_days)
 
     rows = await conn.fetch(
         """
@@ -174,7 +234,7 @@ async def process_user(conn, meili, user: dict, frontend_url: str) -> int:
     sections = []
     for row in rows:
         alerta = dict(row)
-        hits = search_alerta_hits(meili, alerta, since_ts)
+        hits = search_alerta_hits(meili, alerta, since_ts, cutoff_ts)
         if hits:
             sections.append({"alerta": alerta, "hits": hits})
 
@@ -185,7 +245,7 @@ async def process_user(conn, meili, user: dict, frontend_url: str) -> int:
     else:
         html = build_digest_html(user, sections, str(user["digest_unsub_token"]), frontend_url)
         subject = f"Togga — {total_hits} novidade(s) nos teus alertas"
-        ok = send_digest_email(user["email"], subject, html)
+        ok = send_digest_email(user["email"], subject, html, user_id=user_id)
         if ok:
             logger.info("User %s (%s): sent digest with %d hits", user_id, user["email"], total_hits)
         else:
@@ -204,6 +264,11 @@ async def main():
     meili_url = os.environ.get("MEILISEARCH_URL", "http://localhost:7700")
     meili_key = os.environ.get("MEILI_MASTER_KEY", "")
     frontend_url = os.environ.get("FRONTEND_URL", "https://togga.pt")
+    try:
+        cutoff_days = int(os.environ.get("DIGEST_CUTOFF_DAYS", str(DEFAULT_CUTOFF_DAYS)))
+    except ValueError:
+        logger.warning("Invalid DIGEST_CUTOFF_DAYS, falling back to %d", DEFAULT_CUTOFF_DAYS)
+        cutoff_days = DEFAULT_CUTOFF_DAYS
 
     if not database_url:
         logger.error("DATABASE_URL not set.")
@@ -232,12 +297,12 @@ async def main():
             """
         )
         logger.info("Hour %d Lisbon: %d users to process",
-                    int(datetime.utcnow().hour), len(users))
+                    datetime.now(timezone.utc).hour, len(users))
 
         emails_sent = 0
         total_hits = 0
         for user in users:
-            hits = await process_user(conn, meili, dict(user), frontend_url)
+            hits = await process_user(conn, meili, dict(user), frontend_url, cutoff_days)
             total_hits += hits
             if hits > 0:
                 emails_sent += 1
@@ -246,12 +311,17 @@ async def main():
                     len(users), emails_sent, total_hits)
 
         # Audit log
+        dry_run = os.environ.get("DIGEST_DRY_RUN", "0") == "1"
         await conn.execute(
             """
             INSERT INTO admin_audit_log (admin_id, acao, detalhes)
             VALUES (NULL, 'alertas_digest', $1::jsonb)
             """,
-            f'{{"users_checked": {len(users)}, "emails_sent": {emails_sent}, "total_hits": {total_hits}}}',
+            (
+                f'{{"users_checked": {len(users)}, "emails_sent": {emails_sent}, '
+                f'"total_hits": {total_hits}, "cutoff_days": {cutoff_days}, '
+                f'"dry_run": {str(dry_run).lower()}}}'
+            ),
         )
     finally:
         await conn.close()

@@ -39,6 +39,7 @@ INDEX_SETTINGS = {
     "filterableAttributes": [
         "tribunal",
         "data_sessao",
+        "criado_em",
         "relator",
         "area_tematica",
         "descritores",
@@ -109,6 +110,7 @@ QUERY_TEMPLATE = """
         a.sumario,
         a.texto_integral,
         a.url_original,
+        a.criado_em,
         ARRAY_AGG(d.nome) FILTER (WHERE d.nome IS NOT NULL) AS descritores
     FROM acordaos a
     LEFT JOIN acordao_descritores ad ON a.id = ad.acordao_id
@@ -226,6 +228,16 @@ def _date_to_timestamp(d) -> int | None:
     return None
 
 
+def _datetime_to_timestamp(dt) -> int | None:
+    """Convert a naive/aware datetime to Unix timestamp (UTC)."""
+    if not dt:
+        return None
+    from datetime import timezone
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return int(dt.timestamp())
+
+
 def transform_row(row):
     """Transform a database row into a Meilisearch document."""
     return {
@@ -235,6 +247,7 @@ def transform_row(row):
         "data_sessao": _date_to_timestamp(row["data_sessao"]),
         "data_sessao_str": str(row["data_sessao"]) if row["data_sessao"] else None,
         "data_sessao_precisao": row.get("data_sessao_precisao") or "exact",
+        "criado_em": _datetime_to_timestamp(row.get("criado_em")),
         "relator": row["relator"],
         "votacao": row["votacao"],
         "meio_processual": row["meio_processual"],

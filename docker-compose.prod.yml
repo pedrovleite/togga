@@ -71,6 +71,15 @@ services:
       RESEND_API_KEY: ${RESEND_API_KEY}
       EMAIL_FROM: ${EMAIL_FROM}
       FRONTEND_URL: ${FRONTEND_URL}
+      # Digest do alertas (check_alertas.py):
+      # - DIGEST_CUTOFF_DAYS: ignora hits cuja data_sessao seja mais antiga
+      #   que N dias (defesa contra inundar digests com archive descoberto
+      #   por backfills). Default 180; subir para 365 se um Pro real
+      #   reclamar de digest vazio.
+      # - DIGEST_DRY_RUN=1: salta Resend, escreve HTML em /tmp/digest-dry-run-*
+      #   para smoke pós-deploy. Voltar a 0 logo após validar.
+      DIGEST_CUTOFF_DAYS: ${DIGEST_CUTOFF_DAYS:-180}
+      DIGEST_DRY_RUN: ${DIGEST_DRY_RUN:-0}
       ENVIRONMENT: production
       BETA_MODE: ${BETA_MODE}
       SESSION_EXPIRY_DAYS: ${SESSION_EXPIRY_DAYS}
