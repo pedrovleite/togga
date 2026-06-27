@@ -234,6 +234,18 @@ export default async function SearchPage({
                       </p>
                     )}
 
+                    {/* Descritores têm prioridade sobre o sumário (#207):
+                        renderizados antes, na ordem do acórdão, até 20.
+                        Cap de 20 evita cards gigantes no mobile sem reordenar
+                        nem destacar matches (decisão de produto c/ Mariana). */}
+                    {r.descritores.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-1">
+                        {r.descritores.slice(0, 20).map((d) => (
+                          <DescritorBadge key={d} nome={d} />
+                        ))}
+                      </div>
+                    )}
+
                     {r.highlights.sumario ? (
                       <p
                         className="mt-2 line-clamp-3 text-sm text-neutral-600 dark:text-neutral-400"
@@ -248,19 +260,6 @@ export default async function SearchPage({
                           {r.sumario.length > 300 && "..."}
                         </p>
                       )
-                    )}
-
-                    {r.descritores.length > 0 && (
-                      <div className="mt-2 flex flex-wrap gap-1">
-                        {r.descritores.slice(0, 6).map((d) => (
-                          <DescritorBadge key={d} nome={d} />
-                        ))}
-                        {r.descritores.length > 6 && (
-                          <span className="text-xs text-neutral-400 self-center">
-                            +{r.descritores.length - 6}
-                          </span>
-                        )}
-                      </div>
                     )}
                   </article>
                 ))}
