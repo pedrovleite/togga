@@ -74,7 +74,7 @@ INDEX_SETTINGS = {
     # (mesmo trap do incidente synonyms 2026-05-29 → OOM). NÃO aplicar via
     # `configure_index` no índice live. Aplicar via blue-green
     # (meili_bluegreen.py importa INDEX_SETTINGS e popula um v2 limpo) com
-    # o cron daily-update pausado. Ver feedback_meili_synonyms_reindex_trap.
+    # o cron daily-update pausado. Ver RUNBOOK-meili-bluegreen.md.
     "typoTolerance": {
         "enabled": False,
     },
@@ -85,7 +85,7 @@ INDEX_SETTINGS = {
     # settings API triggered reindex completo (411k docs) → OOM →
     # crash loop. Settings reverted. Se quisermos voltar a este caminho,
     # tem que ser via blue-green (meili_bluegreen.py pattern).
-    # Ver memory: feedback_meili_synonyms_reindex_trap.md
+    # Ver RUNBOOK-meili-bluegreen.md
     "synonyms": {
         "stj": ["supremo tribunal de justiça", "supremo tribunal justiça"],
         "supremo tribunal de justiça": ["stj"],
