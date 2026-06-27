@@ -65,11 +65,18 @@ INDEX_SETTINGS = {
         "attribute",
         "exactness",
     ],
+    # typoTolerance DESABILITADO (#206): a pesquisa tem de bater
+    # EXATAMENTE as palavras escritas — sem tolerância a erros
+    # ortográficos. Pesquisar "arrendamento" não deve trazer variantes
+    # com typo; quem quiser outra ortografia faz nova pesquisa.
+    #
+    # ATENÇÃO DEPLOY: mudar typoTolerance força reindex completo no Meili
+    # (mesmo trap do incidente synonyms 2026-05-29 → OOM). NÃO aplicar via
+    # `configure_index` no índice live. Aplicar via blue-green
+    # (meili_bluegreen.py importa INDEX_SETTINGS e popula um v2 limpo) com
+    # o cron daily-update pausado. Ver feedback_meili_synonyms_reindex_trap.
     "typoTolerance": {
-        "minWordSizeForTypos": {
-            "oneTypo": 4,
-            "twoTypos": 8,
-        },
+        "enabled": False,
     },
     # Synonyms: siglas e abreviaturas legais.
     #
@@ -138,12 +145,23 @@ QUERY_TEMPLATE = """
 """
 
 
-def configure_index(client):
-    """Create and configure the Meilisearch index."""
+def configure_index(client, *, force_settings: bool = False):
+    """Create and configure the Meilisearch index.
+
+    Settings (typoTolerance, rankingRules, synonyms, ...) só são
+    (re)aplicados quando o índice é criado de novo OU em full reindex
+    (`force_settings=True`). Numa corrida incremental sobre um índice já
+    populado NÃO reaplicamos settings: uma mudança em INDEX_SETTINGS (ex.:
+    desligar typoTolerance no #206) faria o Meili reprocessar os ~98k docs
+    → OOM / crash-loop (incidente synonyms 2026-05-29). Mudanças de
+    settings têm de ir por `--full` ou blue-green (meili_bluegreen.py).
+    """
     logger.info("Configuring Meilisearch index '%s'...", INDEX_NAME)
 
+    created = False
     try:
         client.create_index(INDEX_NAME, {"primaryKey": "id"})
+        created = True
         logger.info("Created index '%s'.", INDEX_NAME)
     except meilisearch.errors.MeilisearchApiError as e:
         if "already_exists" in str(e).lower() or "index_already_exists" in str(e).lower():
@@ -153,11 +171,17 @@ def configure_index(client):
 
     index = client.index(INDEX_NAME)
 
-    task = index.update_settings(INDEX_SETTINGS)
-    logger.info("Settings update task: %s", task.task_uid)
-
-    client.wait_for_task(task.task_uid, timeout_in_ms=30000)
-    logger.info("Index settings applied.")
+    if created or force_settings:
+        task = index.update_settings(INDEX_SETTINGS)
+        logger.info("Settings update task: %s", task.task_uid)
+        client.wait_for_task(task.task_uid, timeout_in_ms=30000)
+        logger.info("Index settings applied.")
+    else:
+        logger.info(
+            "Skipping settings update (incremental run, index already "
+            "populated). Mudanças de settings têm de ir por --full ou "
+            "blue-green para evitar reindex completo / OOM."
+        )
 
     return index
 
@@ -352,7 +376,7 @@ def main():
             since = get_watermark(conn)
             logger.info("Incremental run since watermark: %s", since)
 
-        index = configure_index(client)
+        index = configure_index(client, force_settings=args.full)
 
         # Compute new watermark BEFORE indexing; if the run finishes
         # successfully we'll persist it. Doing it now means we capture
