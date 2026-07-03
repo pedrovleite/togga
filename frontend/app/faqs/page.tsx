@@ -14,17 +14,17 @@ const SECOES: { titulo: string; faqs: FAQ[] }[] = [
       {
         pergunta: "Como pesquisar acórdãos?",
         resposta:
-          "Escreva os termos na barra de pesquisa e clique em Pesquisar. Pode usar termos simples como \"contrato\" ou expressões mais específicas como \"responsabilidade civil extracontratual\".",
+          "Escreva os termos na barra de pesquisa e clique em Pesquisar. Só aparecem acórdãos que contenham todas as palavras pesquisadas — se pesquisar \"contrato arrendamento denúncia\", cada resultado contém as três.",
       },
       {
-        pergunta: "Qual a diferença entre \"Qualquer termo\" e \"Todos os termos\"?",
+        pergunta: "Como pesquisar uma expressão exacta?",
         resposta:
-          "\"Qualquer termo\" (predefinido) encontra acórdãos que contenham pelo menos um dos termos pesquisados. \"Todos os termos\" só mostra resultados que contenham todas as palavras.",
+          "Coloque a expressão entre aspas, por exemplo \"exceção de não cumprimento\". Só aparecem acórdãos onde essas palavras surgem exactamente nessa ordem, assinalados com a etiqueta \"frase exacta\".",
       },
       {
-        pergunta: "Posso ordenar os resultados por data?",
+        pergunta: "Como são ordenados os resultados?",
         resposta:
-          "Sim. Após pesquisar, use os botões \"Mais recentes\" e \"Mais antigos\" para ordenar por data da sessão. Por defeito, os resultados são ordenados por relevância.",
+          "Por data da sessão: os mais recentes aparecem primeiro. Use o botão \"Mais antigos\" para inverter a ordem — útil para encontrar jurisprudência fundadora sobre um tema.",
       },
       {
         pergunta: "Como filtrar por tribunal?",
@@ -109,7 +109,7 @@ const SECOES: { titulo: string; faqs: FAQ[] }[] = [
       {
         pergunta: "Quantas pesquisas posso fazer gratuitamente?",
         resposta:
-          "O plano gratuito permite 3 pesquisas por dia. O limite renova à meia-noite.",
+          "O plano gratuito permite 3 pesquisas por dia; contas com email por verificar têm 1 pesquisa por dia até confirmarem o email. O limite renova à meia-noite.",
       },
       {
         pergunta: "O que inclui o plano Pro?",
