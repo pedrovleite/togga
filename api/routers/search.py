@@ -29,7 +29,6 @@ async def search(
     page: Annotated[int, Query(ge=1)] = 1,
     per_page: Annotated[int, Query(ge=1, le=100)] = 20,
     sort: str = "relevance",
-    match: str = "any",
     meili: MeiliClient = Depends(get_meili),
     db: asyncpg.Pool = Depends(get_db),
     redis=Depends(get_redis),
@@ -54,7 +53,6 @@ async def search(
             page=page,
             per_page=per_page,
             sort=sort,
-            match=match,
             redis_client=redis,
         )
 
@@ -65,8 +63,6 @@ async def search(
             filtros["tribunal"] = tribunal
         if sort != "relevance":
             filtros["sort"] = sort
-        if match != "any":
-            filtros["match"] = match
         try:
             await db.execute(
                 """
