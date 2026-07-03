@@ -83,9 +83,8 @@ export interface AcordaoSummary {
   meio_processual: string | null;
   url_original: string | null;
   highlights: Record<string, string>;
-  // True quando o doc matched a phrase-search da query (frase exacta
-  // aparece). Renderizamos badge subtil. Falso em queries 1-palavra
-  // ou sort != relevance.
+  // True quando o user pesquisou com aspas (phrase search nativa) e o
+  // doc contém a frase exacta. Renderizamos badge subtil.
   phrase_match?: boolean;
 }
 

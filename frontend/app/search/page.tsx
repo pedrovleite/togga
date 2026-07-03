@@ -22,7 +22,9 @@ export default async function SearchPage({
       : Array.isArray(params.tribunal)
         ? params.tribunal
         : undefined;
-  const sort = typeof params.sort === "string" ? params.sort : "relevance";
+  // Só há ordenação por data (feedback Mariana): default mais recentes.
+  // sort=relevance legado (bookmarks antigos) é tratado como default.
+  const sort = params.sort === "date_asc" ? "date_asc" : "date";
   // Year range filter via slider. Vazio = sem filtro.
   const yearDe = typeof params.year_de === "string" ? parseInt(params.year_de) : undefined;
   const yearAte = typeof params.year_ate === "string" ? parseInt(params.year_ate) : undefined;
@@ -108,19 +110,12 @@ export default async function SearchPage({
         <>
           <p className="text-sm text-neutral-500">
             {data.total.toLocaleString("pt-PT")}{" "}resultados para &ldquo;{data.query}&rdquo;
-            {sort === "relevance" && " (ordenados por relevância)"}
             {sort === "date" && " (mais recentes primeiro)"}
             {sort === "date_asc" && " (mais antigos primeiro)"}
           </p>
 
           <div className="mt-4 flex flex-wrap items-center gap-4 text-xs">
             <div className="flex gap-2">
-              <Link
-                href={`/search?q=${encodeURIComponent(query)}&sort=relevance${tribunal ? `&tribunal=${tribunal.join(",")}` : ""}`}
-                className={`rounded-full px-3 py-1 transition ${sort === "relevance" ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" : "border border-neutral-200 text-neutral-500 hover:border-neutral-400 dark:border-neutral-700"}`}
-              >
-                Mais relevantes
-              </Link>
               <Link
                 href={`/search?q=${encodeURIComponent(query)}&sort=date${tribunal ? `&tribunal=${tribunal.join(",")}` : ""}`}
                 className={`rounded-full px-3 py-1 transition ${sort === "date" ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" : "border border-neutral-200 text-neutral-500 hover:border-neutral-400 dark:border-neutral-700"}`}

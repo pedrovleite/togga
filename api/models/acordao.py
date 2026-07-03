@@ -22,10 +22,9 @@ class AcordaoSummary(BaseModel):
     meio_processual: str | None = None
     url_original: str | None = None
     highlights: dict[str, str] = {}
-    # True quando o doc matched a versão phrase-search da query (i.e. a
-    # sequência exacta das palavras aparece no texto). Frontend pode
-    # destacar com badge "frase exacta". Sempre False quando a query é
-    # 1 palavra (phrase é equivalente ao bag-of-words) ou sort != relevance.
+    # True quando o user pesquisou com aspas (phrase search nativa do
+    # Meili) e o doc contém a frase exacta. Frontend destaca com badge
+    # "frase exacta".
     phrase_match: bool = False
 
 

@@ -21,11 +21,14 @@ MEILI_INDEX = "acordaos"
 CACHE_TTL = 300  # 5 minutes
 CACHE_VERSION = "v3"  # bump para invalidar cache antiga após pesquisa directa (#206)
 
+# Pesquisa simples (feedback Mariana, 2026-07-03): só há ordenação por
+# data. Valores legados/desconhecidos (e.g. sort=relevance em bookmarks
+# antigos) caem para mais-recentes via SORT_MAP.get(...) or default.
 SORT_MAP = {
-    "relevance": None,
     "date": ["data_sessao:desc"],
     "date_asc": ["data_sessao:asc"],
 }
+DEFAULT_SORT = "date"
 
 
 def _build_search_params(
@@ -112,7 +115,7 @@ async def search_acordaos(
     data_ate: date | None = None,
     page: int = 1,
     per_page: int = 20,
-    sort: str = "relevance",
+    sort: str = DEFAULT_SORT,
     redis_client: aioredis.Redis | None = None,
 ) -> SearchResponse:
     """Search acordaos in Meilisearch with filters, facets, and highlights.
@@ -120,6 +123,7 @@ async def search_acordaos(
     Pesquisa directa (#206): single-pass com matchingStrategy=all — todos
     os termos da query têm de aparecer no doc. Aspas a envolver a query
     fazem phrase search nativa do Meili (hits marcados phrase_match=True).
+    Ordenação é sempre por data (desc por omissão); não há relevance.
     """
     cache_key = None
     if redis_client:
@@ -151,7 +155,7 @@ async def search_acordaos(
         filters.append(f"data_sessao <= {_date_to_epoch(data_ate)}")
     filter_str = " AND ".join(filters) if filters else None
 
-    sort_params = SORT_MAP.get(sort)
+    sort_params = SORT_MAP.get(sort) or SORT_MAP[DEFAULT_SORT]
     index = meili.index(MEILI_INDEX)
 
     # Quando user escreve aspas, Meili faz phrase nativa — todos os
