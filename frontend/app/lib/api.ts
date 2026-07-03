@@ -28,10 +28,20 @@ export class RateLimitError extends Error {
   }
 }
 
-export async function apiWithCookies<T>(path: string, cookieHeader: string): Promise<T> {
+export async function apiWithCookies<T>(
+  path: string,
+  cookieHeader: string,
+  forwardedFor?: string | null,
+): Promise<T> {
+  // forwardedFor: IP real do visitante (header x-forwarded-for posto
+  // pelo nginx). Sem isto, chamadas SSR chegam à API com o IP do
+  // container do frontend e todos os anónimos partilham o rate limit.
   const res = await fetch(`${API_URL}${path}`, {
     cache: "no-store",
-    headers: { Cookie: cookieHeader },
+    headers: {
+      Cookie: cookieHeader,
+      ...(forwardedFor ? { "X-Forwarded-For": forwardedFor } : {}),
+    },
   });
   if (res.status === 429) {
     let limite = 3;

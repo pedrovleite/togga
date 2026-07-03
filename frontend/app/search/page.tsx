@@ -1,4 +1,4 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import Link from "next/link";
 import { Suspense } from "react";
 import { apiWithCookies, RateLimitError, type SearchResponse } from "../lib/api";
@@ -57,7 +57,10 @@ export default async function SearchPage({
     // Year range → data_de/data_ate full-year ISO strings (jan 1 a dec 31).
     if (yearDe && !Number.isNaN(yearDe)) qs.set("data_de", `${yearDe}-01-01`);
     if (yearAte && !Number.isNaN(yearAte)) qs.set("data_ate", `${yearAte}-12-31`);
-    data = await apiWithCookies<SearchResponse>(`/search?${qs.toString()}`, cookieHeader);
+    // IP real do visitante (posto pelo nginx) — sem ele, o rate limit
+    // anon via SSR contaria contra o IP do container do frontend.
+    const forwardedFor = (await headers()).get("x-forwarded-for");
+    data = await apiWithCookies<SearchResponse>(`/search?${qs.toString()}`, cookieHeader, forwardedFor);
   } catch (e) {
     if (e instanceof RateLimitError) {
       rateLimited = true;
