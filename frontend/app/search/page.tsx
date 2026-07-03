@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { apiWithCookies, RateLimitError, type SearchResponse } from "../lib/api";
 import { formatDataSessaoShort } from "../lib/format-date";
 import { SearchBar } from "../components/search-bar";
-import { DescritorBadge } from "../components/descritor-badge";
+import { DescritoresList } from "../components/descritores-list";
 import { Pagination } from "../components/pagination";
 import { YearRangeSlider } from "../components/year-range-slider";
 
@@ -234,6 +234,10 @@ export default async function SearchPage({
                       </p>
                     )}
 
+                    {/* Descritores primeiro (#207): a classificação tem
+                        prioridade sobre o sumário no card de pesquisa. */}
+                    <DescritoresList descritores={r.descritores} />
+
                     {r.highlights.sumario ? (
                       <p
                         className="mt-2 line-clamp-3 text-sm text-neutral-600 dark:text-neutral-400"
@@ -248,19 +252,6 @@ export default async function SearchPage({
                           {r.sumario.length > 300 && "..."}
                         </p>
                       )
-                    )}
-
-                    {r.descritores.length > 0 && (
-                      <div className="mt-2 flex flex-wrap gap-1">
-                        {r.descritores.slice(0, 6).map((d) => (
-                          <DescritorBadge key={d} nome={d} />
-                        ))}
-                        {r.descritores.length > 6 && (
-                          <span className="text-xs text-neutral-400 self-center">
-                            +{r.descritores.length - 6}
-                          </span>
-                        )}
-                      </div>
                     )}
                   </article>
                 ))}
