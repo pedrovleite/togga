@@ -85,6 +85,9 @@ def search_alerta_hits(meili_client, alerta: dict, since_ts: int, cutoff_ts: int
     result = index.search(alerta["query"], {
         "filter": " AND ".join(filters),
         "limit": MAX_HITS_PER_ALERTA,
+        # Alinhado com a pesquisa (#206): um alerta é uma pesquisa
+        # gravada — todas as palavras da query têm de aparecer.
+        "matchingStrategy": "all",
         "sort": ["data_sessao:desc"],
         "attributesToRetrieve": [
             "id", "processo", "tribunal", "data_sessao_str", "sumario", "relator",
