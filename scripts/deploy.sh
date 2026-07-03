@@ -88,39 +88,47 @@ for migration in db/migrations/*.sql; do
     grep -vE '^(CREATE|INSERT|ALTER|UPDATE|DROP) ' "$TMP_MIG_OUT" || true
 done
 
-if [ "$PULLED" -eq 1 ]; then
-    # Defensive: scripts/*.sh perdem execute bit ocasionalmente em git
-    # (observado 2026-05-22 daily-update.sh + 2026-05-24 backup.sh,
-    # cron-ping.sh, init-production.sh). chmod +x aqui evita regressão
-    # silenciosa cron-by-cron.
-    log "ensuring scripts/*.sh have execute bit"
-    chmod +x scripts/*.sh 2>/dev/null || true
+# Rebuild SEMPRE, não só quando este run fez pull (incidente 2026-07-03):
+# um deploy que falha após o pull (e.g. migration com lock timeout) deixa
+# o código novo no disco; o re-run vê "Already up to date" → PULLED=0 e
+# saltava o rebuild — smoke test verde com imagens velhas a servir.
+# Com layer cache do Docker, um rebuild sem alterações custa segundos.
+#
+# chmod defensive: scripts/*.sh perdem execute bit ocasionalmente em git
+# (observado 2026-05-22 daily-update.sh + 2026-05-24 backup.sh,
+# cron-ping.sh, init-production.sh). chmod +x aqui evita regressão
+# silenciosa cron-by-cron.
+log "ensuring scripts/*.sh have execute bit"
+chmod +x scripts/*.sh 2>/dev/null || true
 
-    log "rebuilding crawler image (used by cron 22h)"
-    $COMPOSE --profile crawl build crawler
+log "rebuilding crawler image (used by cron 22h)"
+$COMPOSE --profile crawl build crawler
 
-    log "rebuilding + upping api & frontend"
-    $COMPOSE up -d --build api frontend
-fi
+log "rebuilding + upping api & frontend"
+$COMPOSE up -d --build api frontend
 
-# FR-D1 (PRD daily-update-overhaul): re-install + restart cron quando
-# scripts/cron.d/ mudou no pull. Cron daemon Vixie/ISC não auto-recarrega
-# cron.d changes — comprovado 2026-05-21 com daily-update + coverage
-# health-check + tc-stubs-retry todos a não disparar. Sync files +
-# systemctl restart.
-if [ "$PULLED" -eq 1 ]; then
-    if git diff --name-only "$HEAD_BEFORE" HEAD -- scripts/cron.d/ 2>/dev/null | grep -q .; then
-        log "cron.d changes detected — sync + restart cron"
-        for f in scripts/cron.d/*; do
-            [ -f "$f" ] || continue
-            name=$(basename "$f")
-            cp "$f" "/etc/cron.d/$name"
-            chmod 644 "/etc/cron.d/$name"
-            echo "  /etc/cron.d/$name updated"
-        done
-        systemctl restart cron
-        echo "  cron daemon restarted"
+# FR-D1 (PRD daily-update-overhaul): sync + restart cron quando os
+# ficheiros instalados em /etc/cron.d/ diferem do repo. Cron daemon
+# Vixie/ISC não auto-recarrega cron.d changes — comprovado 2026-05-21
+# com daily-update + coverage health-check + tc-stubs-retry todos a não
+# disparar. Comparação por conteúdo (cmp) em vez de git diff do pull,
+# pelo mesmo motivo do rebuild: um re-run pós-falha tem PULLED=0 mas
+# pode ter cron.d por sincronizar.
+CRON_CHANGED=0
+for f in scripts/cron.d/*; do
+    [ -f "$f" ] || continue
+    name=$(basename "$f")
+    if ! cmp -s "$f" "/etc/cron.d/$name"; then
+        cp "$f" "/etc/cron.d/$name"
+        chmod 644 "/etc/cron.d/$name"
+        echo "  /etc/cron.d/$name updated"
+        CRON_CHANGED=1
     fi
+done
+if [ "$CRON_CHANGED" -eq 1 ]; then
+    log "cron.d changes detected — restart cron"
+    systemctl restart cron
+    echo "  cron daemon restarted"
 fi
 
 log "restarting nginx"
