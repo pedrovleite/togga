@@ -8,11 +8,28 @@
 -- Não é retroactiva: acórdãos pré-existentes ficam com NULL até serem
 -- detectados como `updates_changed` numa rescan futura.
 
-ALTER TABLE public.acordaos
-    ADD COLUMN IF NOT EXISTS last_changed_in_rescan TIMESTAMP NULL;
+-- Guardado (incidente 2026-07-03): ADD COLUMN/CREATE INDEX IF NOT
+-- EXISTS apanham lock em acordaos antes de decidir o skip. Com os
+-- checks, o re-run não toca na tabela.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'acordaos'
+          AND column_name = 'last_changed_in_rescan'
+    ) THEN
+        ALTER TABLE public.acordaos
+            ADD COLUMN last_changed_in_rescan TIMESTAMP NULL;
+    END IF;
 
--- Index parcial para o admin UI listar facilmente quantos acórdãos
--- foram flagged na última rescan.
-CREATE INDEX IF NOT EXISTS idx_acordaos_last_changed_in_rescan
-    ON public.acordaos (last_changed_in_rescan DESC)
-    WHERE last_changed_in_rescan IS NOT NULL;
+    -- Index parcial para o admin UI listar facilmente quantos acórdãos
+    -- foram flagged na última rescan.
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_indexes
+        WHERE schemaname = 'public' AND indexname = 'idx_acordaos_last_changed_in_rescan'
+    ) THEN
+        CREATE INDEX idx_acordaos_last_changed_in_rescan
+            ON public.acordaos (last_changed_in_rescan DESC)
+            WHERE last_changed_in_rescan IS NOT NULL;
+    END IF;
+END $$;
