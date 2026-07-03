@@ -28,7 +28,7 @@ async def search(
     data_ate: date | None = None,
     page: Annotated[int, Query(ge=1)] = 1,
     per_page: Annotated[int, Query(ge=1, le=100)] = 20,
-    sort: str = "relevance",
+    sort: str = "date",
     meili: MeiliClient = Depends(get_meili),
     db: asyncpg.Pool = Depends(get_db),
     redis=Depends(get_redis),
@@ -61,7 +61,7 @@ async def search(
         filtros = {}
         if tribunal:
             filtros["tribunal"] = tribunal
-        if sort != "relevance":
+        if sort != "date":
             filtros["sort"] = sort
         try:
             await db.execute(

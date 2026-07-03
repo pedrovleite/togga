@@ -139,9 +139,9 @@ class TestMatchingStrategyAll:
     """
 
     @pytest.mark.asyncio
-    async def test_multiword_relevance_sends_all(self):
+    async def test_multiword_default_sends_all(self):
         meili = _mock_meili([])
-        await search_acordaos(meili, q="abuso de direito", sort="relevance")
+        await search_acordaos(meili, q="abuso de direito")
         index = meili.index.return_value
         assert index.search.call_count == 1  # single-pass, sem fusion
         _, params = index.search.call_args[0]
@@ -158,9 +158,37 @@ class TestMatchingStrategyAll:
     async def test_query_sent_verbatim_no_extra_quotes(self):
         # Sem fusion não há segunda query com aspas injectadas.
         meili = _mock_meili([])
-        await search_acordaos(meili, q="abuso de direito", sort="relevance")
+        await search_acordaos(meili, q="abuso de direito")
         sent_q, _ = meili.index.return_value.search.call_args[0]
         assert sent_q == "abuso de direito"
+
+
+class TestSortSimples:
+    """Só há ordenação por data (feedback Mariana 2026-07-03). Default
+    mais-recentes; sort=relevance legado (bookmarks) cai para o default
+    em vez de deixar o Meili fazer ranking por relevância.
+    """
+
+    @pytest.mark.asyncio
+    async def test_default_sorts_by_date_desc(self):
+        meili = _mock_meili([])
+        await search_acordaos(meili, q="juros")
+        _, params = meili.index.return_value.search.call_args[0]
+        assert params["sort"] == ["data_sessao:desc"]
+
+    @pytest.mark.asyncio
+    async def test_date_asc_respected(self):
+        meili = _mock_meili([])
+        await search_acordaos(meili, q="juros", sort="date_asc")
+        _, params = meili.index.return_value.search.call_args[0]
+        assert params["sort"] == ["data_sessao:asc"]
+
+    @pytest.mark.asyncio
+    async def test_legacy_relevance_falls_back_to_date_desc(self):
+        meili = _mock_meili([])
+        await search_acordaos(meili, q="juros", sort="relevance")
+        _, params = meili.index.return_value.search.call_args[0]
+        assert params["sort"] == ["data_sessao:desc"]
 
 
 class TestSearchAcordaosPhraseMatchPropagation:
@@ -182,7 +210,7 @@ class TestSearchAcordaosPhraseMatchPropagation:
         ]
         meili = _mock_meili(hits)
         resp = await search_acordaos(
-            meili, q='"exceção de não cumprimento"', sort="relevance",
+            meili, q='"exceção de não cumprimento"',
         )
         assert all(r.phrase_match is True for r in resp.results)
         assert resp.suggestion_strip_quotes is None  # tem hits, sem sugestão
@@ -191,7 +219,7 @@ class TestSearchAcordaosPhraseMatchPropagation:
     async def test_user_phrase_zero_hits_returns_suggestion(self):
         meili = _mock_meili([])
         resp = await search_acordaos(
-            meili, q='"exceção por não cumprimento"', sort="relevance",
+            meili, q='"exceção por não cumprimento"',
         )
         assert resp.results == []
         assert resp.suggestion_strip_quotes == "exceção por não cumprimento"
@@ -200,7 +228,7 @@ class TestSearchAcordaosPhraseMatchPropagation:
     async def test_single_word_no_phrase_match(self):
         hits = [{"id": 100, "tribunal": "STJ", "processo": "P"}]
         meili = _mock_meili(hits)
-        resp = await search_acordaos(meili, q="indemnização", sort="relevance")
+        resp = await search_acordaos(meili, q="indemnização")
         assert all(r.phrase_match is False for r in resp.results)
 
     @pytest.mark.asyncio
@@ -208,7 +236,7 @@ class TestSearchAcordaosPhraseMatchPropagation:
         hits = [{"id": 100, "tribunal": "STJ", "processo": "P"}]
         meili = _mock_meili(hits)
         resp = await search_acordaos(
-            meili, q="exceção de não cumprimento", sort="relevance",
+            meili, q="exceção de não cumprimento",
         )
         assert all(r.phrase_match is False for r in resp.results)
 
