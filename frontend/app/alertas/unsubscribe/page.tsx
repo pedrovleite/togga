@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 type Status = "loading" | "success" | "invalid" | "error";
@@ -74,9 +75,9 @@ export default function UnsubscribePage() {
       )}
 
       <p className="mt-8">
-        <a href="/" className="text-sm text-neutral-500 underline">
+        <Link href="/" className="text-sm text-neutral-500 underline">
           Voltar à Togga
-        </a>
+        </Link>
       </p>
     </div>
   );

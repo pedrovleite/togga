@@ -117,6 +117,18 @@ class TestSearchAlertaFilter:
         opts = index.search.call_args.args[1]
         assert 'area_tematica = "Direito Civil"' in opts["filter"]
 
+    def test_matching_strategy_all(self):
+        # Alinhado com a pesquisa (#206): todas as palavras da query do
+        # alerta têm de aparecer — sem isto o Meili descarta termos e o
+        # digest dispara com matching mais solto do que a pesquisa.
+        client, index = _make_meili()
+        alerta = {"query": "concorrência desleal", "tribunais": None, "area_tematica": None}
+
+        search_alerta_hits(client, alerta, since_ts=0, cutoff_ts=0)
+
+        opts = index.search.call_args.args[1]
+        assert opts["matchingStrategy"] == "all"
+
     def test_sort_by_data_sessao_desc(self):
         client, index = _make_meili()
         alerta = {"query": "x", "tribunais": None, "area_tematica": None}

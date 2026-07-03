@@ -131,7 +131,7 @@ export default function PrivacidadePage() {
       <ul className="mt-2 list-disc pl-6 space-y-1">
         <li><strong>Acesso</strong> — saber que dados temos sobre si</li>
         <li><strong>Rectificação</strong> — corrigir dados incorrectos</li>
-        <li><strong>Apagamento</strong> ("direito ao esquecimento")</li>
+        <li><strong>Apagamento</strong> (&ldquo;direito ao esquecimento&rdquo;)</li>
         <li><strong>Limitação</strong> do tratamento</li>
         <li><strong>Oposição</strong> ao tratamento baseado em interesse legítimo</li>
         <li><strong>Portabilidade</strong> dos dados em formato estruturado</li>
