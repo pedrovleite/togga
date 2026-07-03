@@ -1,47 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useActionState } from "react";
 import { usePublicConfig } from "../../lib/use-config";
+import { loginAction, type LoginState } from "./actions";
 
-const API_URL = "/api";
+const initialState: LoginState = {};
 
 export default function LoginPage() {
-  const router = useRouter();
   const config = usePublicConfig();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setError("");
-    setLoading(true);
-
-    try {
-      const res = await fetch(`${API_URL}/auth/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ email, password }),
-      });
-
-      if (!res.ok) {
-        const data = await res.json();
-        setError(data.detail || "Erro ao entrar");
-        return;
-      }
-
-      router.push("/");
-      router.refresh();
-    } catch {
-      setError("Erro de ligação ao servidor");
-    } finally {
-      setLoading(false);
-    }
-  }
+  // Server action com progressive enhancement: com JS dá erros inline e
+  // pending state; sem JS o browser faz POST nativo e a action corre na
+  // mesma (o login não depende do bundle client-side).
+  const [state, formAction, pending] = useActionState(loginAction, initialState);
 
   return (
     <div className="flex flex-1 items-center justify-center px-4 py-16">
@@ -51,13 +22,13 @@ export default function LoginPage() {
           Aceda à sua conta Togga
         </p>
 
-        {error && (
+        {state.error && (
           <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
-            {error}
+            {state.error}
           </p>
         )}
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+        <form action={formAction} className="mt-6 space-y-4">
           <div>
             <label
               htmlFor="email"
@@ -67,9 +38,9 @@ export default function LoginPage() {
             </label>
             <input
               id="email"
+              name="email"
               type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              defaultValue={state.email}
               required
               className="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-neutral-500 focus:ring-2 focus:ring-neutral-200 dark:border-neutral-700 dark:bg-neutral-900 dark:focus:ring-neutral-800"
               placeholder="seu@email.pt"
@@ -84,9 +55,8 @@ export default function LoginPage() {
             </label>
             <input
               id="password"
+              name="password"
               type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
               required
               minLength={8}
               className="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-neutral-500 focus:ring-2 focus:ring-neutral-200 dark:border-neutral-700 dark:bg-neutral-900 dark:focus:ring-neutral-800"
@@ -94,10 +64,10 @@ export default function LoginPage() {
           </div>
           <button
             type="submit"
-            disabled={loading}
+            disabled={pending}
             className="w-full rounded-lg bg-neutral-900 py-2.5 text-sm font-medium text-white transition hover:bg-neutral-700 disabled:opacity-50 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
           >
-            {loading ? "A entrar..." : "Entrar"}
+            {pending ? "A entrar..." : "Entrar"}
           </button>
         </form>
 

@@ -37,11 +37,12 @@ export function UserMenu() {
     router.refresh();
   }
 
-  if (loading) {
-    return <div className="h-8 w-16" />;
-  }
-
-  if (!user) {
+  // Estado loading (que é também o HTML do SSR) renderiza os links de
+  // logged-out em vez de placeholder vazio: se o JS nunca correr
+  // (browser antigo, proxy corporativo a bloquear chunks — incidente
+  // 2026-07-03), o "Entrar" tem de existir na mesma. Users autenticados
+  // vêem um flash breve destes links até o /auth/me responder.
+  if (loading || !user) {
     return (
       <div className="flex items-center gap-3">
         <Link
