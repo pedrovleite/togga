@@ -23,7 +23,6 @@ export default async function SearchPage({
         ? params.tribunal
         : undefined;
   const sort = typeof params.sort === "string" ? params.sort : "relevance";
-  const match = typeof params.match === "string" ? params.match : "any";
   // Year range filter via slider. Vazio = sem filtro.
   const yearDe = typeof params.year_de === "string" ? parseInt(params.year_de) : undefined;
   const yearAte = typeof params.year_ate === "string" ? parseInt(params.year_ate) : undefined;
@@ -52,7 +51,6 @@ export default async function SearchPage({
     qs.set("page", String(page));
     qs.set("per_page", "20");
     qs.set("sort", sort);
-    qs.set("match", match);
     if (tribunal) tribunal.forEach((t) => qs.append("tribunal", t));
     // Year range → data_de/data_ate full-year ISO strings (jan 1 a dec 31).
     if (yearDe && !Number.isNaN(yearDe)) qs.set("data_de", `${yearDe}-01-01`);
@@ -118,41 +116,22 @@ export default async function SearchPage({
           <div className="mt-4 flex flex-wrap items-center gap-4 text-xs">
             <div className="flex gap-2">
               <Link
-                href={`/search?q=${encodeURIComponent(query)}&sort=relevance&match=${match}${tribunal ? `&tribunal=${tribunal.join(",")}` : ""}`}
+                href={`/search?q=${encodeURIComponent(query)}&sort=relevance${tribunal ? `&tribunal=${tribunal.join(",")}` : ""}`}
                 className={`rounded-full px-3 py-1 transition ${sort === "relevance" ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" : "border border-neutral-200 text-neutral-500 hover:border-neutral-400 dark:border-neutral-700"}`}
               >
                 Mais relevantes
               </Link>
               <Link
-                href={`/search?q=${encodeURIComponent(query)}&sort=date&match=${match}${tribunal ? `&tribunal=${tribunal.join(",")}` : ""}`}
+                href={`/search?q=${encodeURIComponent(query)}&sort=date${tribunal ? `&tribunal=${tribunal.join(",")}` : ""}`}
                 className={`rounded-full px-3 py-1 transition ${sort === "date" ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" : "border border-neutral-200 text-neutral-500 hover:border-neutral-400 dark:border-neutral-700"}`}
               >
                 Mais recentes
               </Link>
               <Link
-                href={`/search?q=${encodeURIComponent(query)}&sort=date_asc&match=${match}${tribunal ? `&tribunal=${tribunal.join(",")}` : ""}`}
+                href={`/search?q=${encodeURIComponent(query)}&sort=date_asc${tribunal ? `&tribunal=${tribunal.join(",")}` : ""}`}
                 className={`rounded-full px-3 py-1 transition ${sort === "date_asc" ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" : "border border-neutral-200 text-neutral-500 hover:border-neutral-400 dark:border-neutral-700"}`}
               >
                 Mais antigos
-              </Link>
-            </div>
-
-            <div className="h-4 w-px bg-neutral-200 dark:bg-neutral-700" />
-
-            <div className="flex gap-2">
-              <Link
-                href={`/search?q=${encodeURIComponent(query)}&sort=${sort}&match=any`}
-                className={`rounded-full px-3 py-1 transition ${match === "any" ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" : "border border-neutral-200 text-neutral-500 hover:border-neutral-400 dark:border-neutral-700"}`}
-                title="Resultados com qualquer termo (OR)"
-              >
-                Qualquer termo
-              </Link>
-              <Link
-                href={`/search?q=${encodeURIComponent(query)}&sort=${sort}&match=all`}
-                className={`rounded-full px-3 py-1 transition ${match === "all" ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" : "border border-neutral-200 text-neutral-500 hover:border-neutral-400 dark:border-neutral-700"}`}
-                title="Apenas resultados com todos os termos (AND)"
-              >
-                Todos os termos
               </Link>
             </div>
           </div>
@@ -274,7 +253,7 @@ export default async function SearchPage({
                         Nenhum acórdão tem esta frase exacta.
                       </p>
                       <Link
-                        href={`/search?q=${encodeURIComponent(data.suggestion_strip_quotes)}&sort=${sort}&match=${match}${tribunal ? `&tribunal=${tribunal.join(",")}` : ""}`}
+                        href={`/search?q=${encodeURIComponent(data.suggestion_strip_quotes)}&sort=${sort}${tribunal ? `&tribunal=${tribunal.join(",")}` : ""}`}
                         className="mt-3 inline-flex items-center gap-2 rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-neutral-700 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
                       >
                         Tentar sem aspas
