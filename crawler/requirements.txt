@@ -1,4 +1,4 @@
-scrapy>=2.15.2,<2.16
+scrapy>=2.17.0,<2.18
 beautifulsoup4>=4.12
 lxml>=6.1.1
 psycopg2-binary>=2.9
