@@ -407,6 +407,7 @@ def main():
             descritor_local_id = upsert_descritor(conn, nome)
             new_links = 0
             unresolved = 0
+            acordao_ids_touched: set[int] = set()
             for label in iter_acordao_labels(session, descritor_id_v22):
                 n_doc = acordao_label_to_n_documento(label)
                 if not n_doc:
@@ -417,6 +418,14 @@ def main():
                     continue
                 if link_acordao_descritor(conn, acordao_id, descritor_local_id):
                     new_links += 1
+                    acordao_ids_touched.add(acordao_id)
+            if acordao_ids_touched:
+                cur = conn.cursor()
+                cur.execute(
+                    "UPDATE acordaos SET atualizado_em = NOW() WHERE id = ANY(%s)",
+                    (list(acordao_ids_touched),),
+                )
+                cur.close()
             conn.commit()
             total_links_new += new_links
             total_unresolved += unresolved
