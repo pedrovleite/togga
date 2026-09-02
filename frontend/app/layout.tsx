@@ -18,6 +18,21 @@ export const metadata: Metadata = {
   title: "Togga — Jurisprudência Portuguesa",
   description:
     "Pesquisa de jurisprudência portuguesa. Acórdãos dos tribunais superiores, finalmente legíveis.",
+  openGraph: {
+    title: "Togga — Jurisprudência Portuguesa",
+    description: "Pesquisa de jurisprudência portuguesa. Acórdãos dos tribunais superiores, finalmente legíveis.",
+    url: "https://togga.pt",
+    siteName: "Togga",
+    images: [{ url: "https://togga.pt/og-image.png", width: 1200, height: 630 }],
+    locale: "pt_PT",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Togga — Jurisprudência Portuguesa",
+    description: "Pesquisa de jurisprudência portuguesa. Acórdãos dos tribunais superiores, finalmente legíveis.",
+    images: ["https://togga.pt/og-image.png"],
+  },
 };
 
 export default function RootLayout({
