@@ -1,7 +1,0 @@
-# Exa MCP Configuration
-name: exa
-description: "Web search for research"
-command: "npx"
-args: ["-y", "exa-mcp-server@latest"]
-env:
-  EXA_API_KEY: "{exa_api_key}"
