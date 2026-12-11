@@ -1,5 +1,0 @@
-# Context7 MCP Configuration
-name: context7
-description: "Library documentation lookup"
-command: "npx"
-args: ["-y", "@upstash/context7-mcp@latest"]
